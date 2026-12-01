@@ -1,0 +1,2863 @@
+<!--
+  支导线计算器 (Traverse Calculator)
+  Copyright (C) 2026 scrapfox149
+  Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+  See LICENSE for the full text.
+
+  按 AGPL-3.0 授权：可自由使用、修改、分发（含商业使用），
+  但**修改后或部署为网络服务时，必须以同样协议公开全部源代码**，
+  并保留本版权声明，不得抹去作者署名。
+
+  免责声明：软件按「现状」提供，不附带任何担保。
+  测量成果须由持证专业人员复核，本程序不对现场结果承担责任。
+-->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>支导线计算器 · 工程测量</title>
+<style>
+  :root{
+    --ink:#1b2530; --sub:#64748b; --line:#d5dde7; --bg:#edf1f6; --card:#fff;
+    --accent:#1565c0; --accent-dk:#0d47a1; --soft:#e8f1fb; --soft2:#f4f8fd;
+    --err:#c62828; --errbg:#fdecea; --ok:#1b7a3e; --warnbg:#fff8e1; --warnline:#e0c060;
+    --mono:"Cascadia Mono","Consolas","SF Mono","Menlo",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:14px/1.65 "Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",system-ui,sans-serif;
+    padding:18px 12px 70px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1060px;margin:0 auto}
+
+  header{margin:0 0 14px;padding:0 2px}
+  h1{font-size:19px;margin:0 0 3px;font-weight:700;letter-spacing:.3px}
+  h1 .tag{font-size:11px;font-weight:400;color:var(--sub);margin-left:8px;letter-spacing:0}
+  header p{margin:0;color:var(--sub);font-size:12.5px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;margin-bottom:13px;box-shadow:0 1px 2px rgba(16,30,50,.04)}
+  .card>h2{font-size:13.5px;margin:0 0 12px;font-weight:700;color:var(--accent-dk);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card>h2::before{content:"";width:3px;height:13px;background:var(--accent);border-radius:2px;display:inline-block;flex:none}
+  .card>h2 .hint{font-weight:400;color:var(--sub);font-size:12px}
+
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 16px}
+  .fld{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .fld>span{font-size:12px;color:var(--sub);letter-spacing:.2px}
+  .fld>span b{color:var(--ink);font-weight:600}
+
+  input,select{
+    font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:7px;padding:7px 9px;width:100%;min-width:0;outline:none;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(21,101,192,.12)}
+  input.bad{border-color:var(--err);background:var(--errbg)}
+
+  /* 规范依据与限差告警 */
+  .basis{font-size:12.5px;color:var(--sub);margin:0 0 8px;padding:6px 10px;background:var(--soft2);border-left:3px solid var(--accent);border-radius:4px}
+  .basis b{color:var(--ink)}
+  .limits{margin:0 0 10px}
+  .limits .li{font-size:12.5px;padding:5px 10px;border-radius:4px;margin-bottom:4px;line-height:1.5}
+  .limits .li.ok{color:var(--ok);background:#eef7f1}
+  .limits .li.warn{color:#8a6d00;background:var(--warnbg);border-left:3px solid var(--warnline)}
+  .limits .li.err{color:var(--err);background:var(--errbg);border-left:3px solid var(--err)}
+  .limits .li.info{color:var(--sub);background:#f6f8fa}
+  .nbtn{font:inherit;padding:8px 12px;border:1px solid var(--line);background:#fff;border-radius:7px;cursor:pointer;color:var(--ink);transition:border-color .15s,color .15s}
+  .nbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .tag-ov{display:inline-block;font-size:11px;color:#b26a00;background:#fff4e0;border:1px solid #e6c98a;border-radius:3px;padding:0 4px;margin-left:4px}
+
+  /* 顶部"规范与限差"摘要行：折叠时也能看清当前依据 */
+  .norm-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;font-size:13.5px}
+  .norm-sum .ns-t{font-weight:700;color:var(--accent-dk)}
+  .norm-sum .ns-cur{font-size:12.5px;color:var(--ink);background:var(--soft2);border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+  .norm-sum .ns-cur.custom{border-color:#e6c98a;background:#fff4e0;color:#8a6d00}
+  .norm-sum .ns-h{font-size:12px;color:var(--sub)}
+  .limtip{font-size:12.5px;color:var(--sub);margin:10px 0 8px;padding:7px 10px;background:#f7fafc;border:1px dashed var(--line);border-radius:6px;line-height:1.6}
+  .limtip strong{color:var(--ink)}
+  input.dirty{border-color:#e6a23c;background:#fffdf5;font-weight:600}
+  .cstbox{margin-top:14px;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;background:#fbfcfe}
+  .csthead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .cstt{font-size:12.5px;font-weight:700;color:var(--ink)}
+  .cstt em{font-style:normal;font-weight:400;color:var(--sub);font-size:11.5px;margin-left:6px}
+  .nbtn-sm{padding:5px 10px;font-size:12.5px}
+  .cstlist:empty::after{content:"还没有自定限值项";display:block;font-size:12px;color:#9aa8b8;margin-top:8px}
+  .cstitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:5px}
+  .cstitem .nm{font-weight:600}
+  .cstitem .cond{color:var(--sub)}
+  .cstitem .del{margin-left:auto;cursor:pointer;color:var(--err);border:none;background:none;font:inherit;font-size:12px;padding:0 4px}
+  .cstform{margin-top:10px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:7px}
+  .cstbtns{display:flex;gap:8px}
+  .chkline{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+  .chkline input{width:15px;height:15px;margin:0;cursor:pointer}
+  .chkline b{color:var(--accent-dk)}
+  .unitrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 12px}
+  .unitnote{font-size:12px;color:var(--sub);line-height:1.6;flex:1;min-width:260px}
+  .unitnote b{color:var(--ink)}
+  .import-note{background:#f6f9fc;border-left:3px solid var(--accent);padding:8px 12px;border-radius:0 6px 6px 0}
+  .copyright{max-width:920px;margin:26px auto 34px;padding:14px 18px 0;border-top:1px solid var(--line);
+    display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;
+    font-size:12px;color:#8a97a5;line-height:1.7}
+  .copyright a{color:#6a7a8c;text-decoration:none}
+  .copyright a:hover{text-decoration:underline}
+  #normBox>summary{list-style:none}
+  #normBox>summary::-webkit-details-marker{display:none}
+  input[inputmode]{font-family:var(--mono);font-size:13.5px;letter-spacing:.3px}
+  select{cursor:pointer;padding-right:6px}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:6px 7px;text-align:left;vertical-align:middle}
+  th{font-size:11.5px;font-weight:600;color:var(--sub);background:var(--soft2);letter-spacing:.3px;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  td.num,th.num{text-align:right;font-family:var(--mono);letter-spacing:.2px}
+  td.mid{text-align:center}
+  .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+  .tblwrap table th:first-child,.tblwrap table td:first-child{padding-left:10px}
+  .tblwrap table th:last-child,.tblwrap table td:last-child{padding-right:10px}
+
+  #obsBody input{padding:5px 7px;font-size:13px;border-radius:5px}
+  #obsBody td{padding:4px 5px}
+  #obsBody tr:hover td{background:#fafcff}
+  #obsBody tr.rowbad td{background:var(--errbg)}
+  #obsBody tr.rowpending td{background:#fffbe9}
+
+  .idx{color:var(--sub);font-family:var(--mono);font-size:12px;text-align:center;width:34px}
+  .btn{
+    font:inherit;font-size:12.5px;cursor:pointer;border-radius:7px;padding:6px 12px;
+    border:1px solid var(--line);background:#fff;color:var(--ink);
+    transition:background .15s,border-color .15s,color .15s;
+    white-space:nowrap;
+  }
+  .btn:hover{background:var(--soft);border-color:#b9d3ee}
+  .btn:active{transform:translateY(.5px)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:var(--accent-dk);border-color:var(--accent-dk)}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--sub)}
+  .btn.ghost:hover{background:var(--soft);color:var(--accent-dk)}
+  .btn.del{padding:3px 8px;font-size:12px;color:var(--sub);border-color:transparent;background:transparent}
+  .btn.del:hover{background:var(--errbg);color:var(--err)}
+
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:11px}
+  .toolbar .grp{display:flex;gap:8px;flex-wrap:wrap}
+
+  .note{font-size:12px;color:var(--sub);margin-top:9px;line-height:1.7}
+  .note code{font-family:var(--mono);background:var(--soft2);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11.5px}
+
+  .msg{display:none;border-radius:8px;padding:8px 11px;font-size:12.5px;margin-bottom:11px;line-height:1.6}
+  .msg.show{display:block}
+  .msg.err{background:var(--errbg);border:1px solid #f2c1bd;color:var(--err)}
+  .msg.warn{background:var(--warnbg);border:1px solid var(--warnline);color:#8a6200}
+  .msg.ok{background:#eaf6ee;border:1px solid #b9dfc5;color:var(--ok)}
+
+  .summary{display:flex;gap:22px;flex-wrap:wrap;margin-top:12px;padding-top:11px;border-top:1px dashed var(--line)}
+  .summary .item{display:flex;flex-direction:column;gap:1px}
+  .summary .k{font-size:11px;color:var(--sub)}
+  .summary .v{font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:.2px}
+
+  details{border-top:1px dashed var(--line);margin-top:13px;padding-top:11px}
+  details>summary{cursor:pointer;font-size:12.5px;color:var(--accent-dk);font-weight:600;list-style:none;display:flex;align-items:center;gap:6px}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:"▸";font-size:11px;transition:transform .15s}
+  details[open]>summary::before{transform:rotate(90deg)}
+  details .body{margin-top:10px;font-size:12.5px;line-height:1.75;color:#3b4757}
+  details .body p{margin:0 0 8px}
+  details .body ul{margin:0 0 8px;padding-left:19px}
+  details .body li{margin:0 0 3px}
+  details .body .eq{font-family:var(--mono);background:var(--soft2);border:1px solid var(--line);border-radius:5px;padding:3px 8px;display:inline-block;margin:2px 0;font-size:12px}
+  details .body table{font-size:12px;margin:6px 0}
+  details .body th{background:var(--soft2)}
+
+  footer{margin-top:6px;color:var(--sub);font-size:11.5px;text-align:center;line-height:1.8}
+
+  .only-slope{display:none}
+  body.slope-mode .only-slope{display:table-cell}
+
+  @media (max-width:640px){
+    body{padding:12px 8px 60px}
+    .card{padding:12px 12px 14px;border-radius:9px}
+    h1{font-size:17px}
+    .btn{padding:7px 11px}
+  }
+  @media print{
+    body{background:#fff;padding:0}
+    .card{box-shadow:none;break-inside:avoid;border-color:#bbb}
+    .toolbar,.btn{display:none!important}
+    details{border:none}
+    details>summary{display:none}
+    details .body{display:block!important}
+    input,select{border:none;background:#fff;padding:2px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>支导线计算器<span class="tag">工程测量 · 坐标推算</span></h1>
+    <p>已知点 + 后视方位角 + 观测转角与边长 → 逐点推算坐标。数据边填边算，刷新不丢。</p>
+  </header>
+
+  <!-- ========== 规范与限差（最上面：先定依据，再算数） ========== -->
+  <section class="card">
+    <details id="normBox">
+      <summary class="norm-sum">
+        <span class="ns-t">规范与限差</span>
+        <span class="ns-cur" id="normCur">—</span>
+        <span class="ns-h">点开可换规范 · 改限值 · 加自定项</span>
+      </summary>
+      <div class="body">
+        <div class="grid3">
+          <label class="fld"><span>采用规范</span>
+            <select id="normSel"></select>
+          </label>
+          <label class="fld"><span>测图比例尺</span>
+            <select id="scaleSel">
+              <option value="1:500">1:500</option>
+              <option value="1:1000">1:1000</option>
+              <option value="1:2000">1:2000</option>
+              <option value="1:5000">1:5000</option>
+            </select>
+          </label>
+          <div class="fld"><span>&nbsp;</span>
+            <button type="button" class="nbtn" id="normReset">恢复该规范默认值</button>
+          </div>
+        </div>
+        <div class="note" id="normNote"></div>
+        <p class="limtip">下面四项默认取规范值。<strong>直接改成别的数字就是自定义</strong>（改过的会标橙色、显示「已改」）；改回规范值或留空，即恢复按规范。</p>
+        <div class="grid3" id="limFlds"></div>
+
+        <div class="cstbox">
+          <div class="csthead">
+            <span class="cstt">自定限值 <em>非规范，按你自己的规则校核</em></span>
+            <button type="button" class="nbtn nbtn-sm" id="cstAdd">＋ 新建限值项</button>
+          </div>
+          <div class="cstlist" id="cstList"></div>
+          <div class="cstform" id="cstForm" hidden>
+            <div class="grid3">
+              <label class="fld"><span>名称（随便起，会显示在结果里）</span>
+                <input id="cstName" autocomplete="off" placeholder="如：本段总长不超 500">
+              </label>
+              <label class="fld"><span>校核什么量</span>
+                <select id="cstMetric"></select>
+              </label>
+              <label class="fld"><span>条件</span>
+                <select id="cstCmp">
+                  <option value="max">不超过（≤）</option>
+                  <option value="min">不少于（≥）</option>
+                </select>
+              </label>
+              <label class="fld"><span>阈值</span>
+                <input id="cstLimit" inputmode="decimal" autocomplete="off" placeholder="数字">
+              </label>
+              <label class="fld"><span>单位（可空）</span>
+                <input id="cstUnit" autocomplete="off" placeholder="m">
+              </label>
+              <div class="fld"><span>&nbsp;</span>
+                <div class="cstbtns">
+                  <button type="button" class="nbtn nbtn-sm" id="cstSave">添加</button>
+                  <button type="button" class="nbtn nbtn-sm" id="cstCancel">取消</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid3" style="margin-top:10px">
+          <div class="fld"><span>&nbsp;</span><button type="button" class="nbtn" id="cfgExport">导出配置 JSON</button></div>
+          <div class="fld"><span>&nbsp;</span><button type="button" class="nbtn" id="cfgImport">导入配置 JSON</button></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ========== 起算数据 ========== -->
+  <section class="card">
+    <h2>起算数据 <span class="hint">起始点坐标 · 后视方位角</span></h2>
+    <div class="grid3">
+      <label class="fld"><span>起始点 <b>X</b>（北方向，m）</span>
+        <input id="x0" inputmode="decimal" value="1000.000" autocomplete="off">
+      </label>
+      <label class="fld"><span>起始点 <b>Y</b>（东方向，m）</span>
+        <input id="y0" inputmode="decimal" value="2000.000" autocomplete="off">
+      </label>
+      <label class="fld"><span>后视方位角 <b>α</b>（测站→后视点）</span>
+        <input id="a0" inputmode="decimal" value="90.0000" autocomplete="off">
+      </label>
+      <label class="fld"><span>角度输入格式</span>
+        <select id="angMode">
+          <option value="dms">度分秒　90 45 36 · 90.4536 · 90°45′36″ 都认</option>
+          <option value="dec">十进制度　90.76</option>
+        </select>
+      </label>
+    </div>
+    <div class="note">
+      后视方位角是<strong>从测站指向后视点</strong>的方向。手上只有后视点坐标时，用下面的反算。
+    </div>
+
+    <details class="azbox">
+      <summary>用后视点坐标反算方位角</summary>
+      <div class="body">
+        <div class="grid3">
+          <label class="fld"><span>后视点 X（北）</span>
+            <input id="bx" inputmode="decimal" autocomplete="off" placeholder="m">
+          </label>
+          <label class="fld"><span>后视点 Y（东）</span>
+            <input id="by" inputmode="decimal" autocomplete="off" placeholder="m">
+          </label>
+          <label class="fld"><span>&nbsp;</span>
+            <button class="btn primary" id="calcAz" type="button">反算并填入</button>
+          </label>
+        </div>
+        <p style="margin:8px 0 0;color:#657585">公式：<code>α = atan2(Y后 − Y起, X后 − X起)</code>，结果归化到 0~360°。</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- ========== 观测数据 ========== -->
+  <section class="card">
+    <h2>观测数据 <span class="hint">第一行 = 在起算点上观测；每行「上一站设站 → 本行目标点」</span></h2>
+    <div class="grid3">
+      <div class="fld"><span>角度怎么填</span>
+        <label class="chkline"><input type="checkbox" id="azMode"> 填的是<b>方位角</b>（不是转角）</label>
+      </div>
+      <label class="fld"><span>转角类型</span>
+        <select id="angleType">
+          <option value="left">左角　α前 = α后 + β　（全站仪直接读数）</option>
+          <option value="right">右角　α前 = α后 − β　（左角的补角）</option>
+        </select>
+      </label>
+      <label class="fld"><span>距离类型</span>
+        <select id="distType">
+          <option value="horiz">水平距离</option>
+          <option value="slope">斜距（自动改平）</option>
+        </select>
+      </label>
+      <label class="fld"><span>竖直读数类型</span>
+        <select id="vtype">
+          <option value="vangle">竖直角（望远镜水平时读 0°）</option>
+          <option value="zenith">天顶距（望远镜水平时读 90°）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="tblwrap" style="margin-top:12px">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:38px">#</th>
+            <th style="width:96px">目标点号</th>
+            <th id="thAngle">转折角</th>
+            <th style="width:130px">边长（m）</th>
+            <th class="only-slope" style="width:120px">竖直读数</th>
+            <th style="width:44px"></th>
+          </tr>
+        </thead>
+        <tbody id="obsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="toolbar">
+      <div class="grp">
+        <button class="btn primary" id="addRow" type="button">＋ 添加一行</button>
+        <button class="btn" id="loadDemo" type="button">载入算例</button>
+      </div>
+      <div class="grp">
+        <button class="btn" id="importBtn" type="button">导入 Excel / CSV / 工程</button>
+        <button class="btn" id="saveProject" type="button">保存工程</button>
+        <button class="btn ghost" id="clearAll" type="button">清空</button>
+      </div>
+    </div>
+    <input type="file" id="importFile" accept=".csv,.txt,.tsv,.xlsx,.json,text/csv,text/plain,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <div class="note">
+      转角填<strong>水平角</strong>（0~360°）。选斜距时还要填竖直读数——
+      <strong>多数全站仪默认显示天顶距（望远镜水平时读 90°）</strong>，照抄前先确认下拉框选的是哪一种。
+      改平公式：竖直角 <code>平距 = 斜距 × cos V</code>；天顶距 <code>平距 = 斜距 × sin Z</code>。
+    </div>
+    <div class="note import-note">
+      <b>导入说明</b>：支持 <b>.xlsx</b>（Excel）和 <b>.csv / .txt / .tsv</b>。
+      Excel 会先找表头（含「角/方位」的列当角度、含「边/距离」的列当边长），
+      「合计/总计/小计」行自动跳过；找不到表头才退回下面的规则。<br>
+      CSV/TXT：一行一站，每行取<b>最后两个数</b>——倒数第 2 个当角度、最后一个当边长
+      （所以「角度,边长」和「序号,角度,边长」两种格式都能对上；多出来的开头列会被忽略）。
+      支持逗号 / 制表符 / 分号分隔（从 Excel、记事本复制出来的都行）；<b>纯空格分隔时按「前面是角度、最后一列是边长」识别</b>，
+      所以 <code>210 58 24.9  63.5</code> 这种度分秒带空格的写法也能读。
+      含中文或字母的行（表头）会自动跳过。导入前会问你是否覆盖当前数据。
+      <br><b>注意角度格式</b>：若上面「角度格式」选的是<b>度分秒</b>，则 <code>45.5</code> 会被读成
+      <b>45°50′00″</b>（连写规则：小数前两位是分）。要按十进制 <b>45.5°</b> 算，请先把角度格式切到「十进制」。
+    </div>
+  </section>
+
+  <!-- ========== 计算结果 ========== -->
+  <section class="card">
+    <h2>计算结果 <span class="hint">坐标、方位角、坐标增量（本测站到下一点的差值）</span></h2>
+    <div class="unitrow">
+      <label class="chkline"><input type="checkbox" id="show6"> 看 6 位小数（原始值）</label>
+      <span class="unitnote">默认显示 <b>4 位小数</b>（0.1 mm），修约规则「<b>四舍六入五看前</b>」：尾数小于 5 舍、大于 5 进、正好 5 时看前一位（奇数进一、偶数舍去）。勾选后显示 <b>6 位</b>原始小数，由你自己判断。</span>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="basis" id="basis">依据：—</div>
+    <div class="limits" id="limits"></div>
+    <div class="tblwrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:96px">点号</th>
+            <th class="num">方位角 α</th>
+            <th class="num">边长（m）</th>
+            <th class="num">X 增量 ΔX（m）</th>
+            <th class="num">Y 增量 ΔY（m）</th>
+            <th class="num">X 坐标·北（m）</th>
+            <th class="num">Y 坐标·东（m）</th>
+          </tr>
+        </thead>
+        <tbody id="resBody"></tbody>
+      </table>
+    </div>
+    <div class="summary">
+      <div class="item"><span class="k">导线总长</span><span class="v" id="sumLen">—</span></div>
+      <div class="item"><span class="k">终点 X</span><span class="v" id="sumX">—</span></div>
+      <div class="item"><span class="k">终点 Y</span><span class="v" id="sumY">—</span></div>
+      <div class="item"><span class="k">点数</span><span class="v" id="sumN">—</span></div>
+    </div>
+    <div class="toolbar">
+      <div class="grp">
+        <button class="btn" id="copyRes" type="button">复制结果（可直接粘进 Excel）</button>
+        <button class="btn primary" id="exportXlsx" type="button">导出 Excel（.xlsx）</button>
+        <button class="btn" id="exportCsv" type="button">导出 CSV</button>
+        <button class="btn" id="printPage" type="button">打印</button>
+      </div>
+    </div>
+
+    <!-- 误差估算 -->
+    <details>
+      <summary>精度估算（可选）：按测角、测距中误差推算每个点的点位中误差</summary>
+      <div class="body">
+        <div class="grid3" style="margin-bottom:10px">
+          <label class="fld"><span>测角中误差 m<sub>β</sub>（″）</span>
+            <input id="mb" inputmode="decimal" value="5" autocomplete="off">
+          </label>
+          <label class="fld"><span>测距中误差 m<sub>S</sub>（mm）</span>
+            <input id="ms" inputmode="decimal" value="3" autocomplete="off">
+          </label>
+          <label class="fld"><span>起始点坐标中误差（mm，可留 0）</span>
+            <input id="m0" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+        </div>
+        <div class="tblwrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:96px">点号</th>
+                <th class="num">m<sub>X</sub>（mm）</th>
+                <th class="num">m<sub>Y</sub>（mm）</th>
+                <th class="num">点位中误差 m<sub>P</sub>（mm）</th>
+              </tr>
+            </thead>
+            <tbody id="errBody"><tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr></tbody>
+          </table>
+        </div>
+        <p style="margin-top:8px;color:#657585">
+          支导线没有闭合条件可以检核，误差只能靠传算估计。规范一般限制支导线不超过 2~3 条边，原因就在这里。
+        </p>
+      </div>
+    </details>
+  </section>
+
+  <!-- ========== 算法说明 ========== -->
+  <section class="card">
+    <details>
+      <summary>算法与约定（点开核对，算错了你可以自己看公式）</summary>
+      <div class="body">
+        <p><strong>1. 方位角推算</strong>（α<sub>后</sub> 是测站→后视点的方位角）</p>
+        <ul>
+          <li>左角：<span class="eq">α<sub>前</sub> = α<sub>后</sub> + β<sub>左</sub></span>（超过 360° 减 360°）</li>
+          <li>右角：<span class="eq">α<sub>前</sub> = α<sub>后</sub> − β<sub>右</sub></span>（小于 0° 加 360°）</li>
+        </ul>
+        <p><strong>每一站的后视点是谁：</strong>第 1 站的后视方向是给定的 α<sub>0</sub>；
+          从第 2 站开始后视点变成<strong>上一个测站</strong>，所以下一站的 α<sub>后</sub> = 本边方位角 + 180°。
+          程序按这个递推。</p>
+        <p>与教材公式等价：α<sub>后</sub> = 前一条边方位角 + 180°，所以
+          <span class="eq">α<sub>前</sub> = α<sub>边</sub> + β<sub>左</sub> − 180°</span>、
+          <span class="eq">α<sub>前</sub> = α<sub>边</sub> − β<sub>右</sub> + 180°</span>。</p>
+        <p><strong>2. 坐标正算</strong>（测量坐标系：X 指北、Y 指东、方位角自北顺时针）</p>
+        <ul>
+          <li><span class="eq">ΔX = S · cos α</span>，<span class="eq">ΔY = S · sin α</span></li>
+          <li><span class="eq">X<sub>前</sub> = X<sub>后</sub> + ΔX</span>，<span class="eq">Y<sub>前</sub> = Y<sub>后</sub> + ΔY</span></li>
+        </ul>
+        <p><strong>3. 斜距改平</strong>：<span class="eq">S = S<sub>斜</sub> · cos V</span>，V 为竖直角（仰角为正）。</p>
+        <p><strong>4. 内置算例</strong>（点「载入算例」可复原，用来验证程序与你手算一致）：</p>
+        <table>
+          <thead><tr><th>站</th><th class="num">左角</th><th class="num">边长</th><th class="num">推算方位角</th><th class="num">X</th><th class="num">Y</th></tr></thead>
+          <tbody>
+            <tr><td>A（起算）</td><td class="num">—</td><td class="num">—</td><td class="num">90°00′00″</td><td class="num">1000.000</td><td class="num">2000.000</td></tr>
+            <tr><td>1</td><td class="num">270°00′00″</td><td class="num">100.000</td><td class="num">0°00′00″</td><td class="num">1100.000</td><td class="num">2000.000</td></tr>
+            <tr><td>2</td><td class="num">180°00′00″</td><td class="num">50.000</td><td class="num">0°00′00″</td><td class="num">1150.000</td><td class="num">2000.000</td></tr>
+          </tbody>
+        </table>
+        <p><strong>5. 精度估算公式</strong>（各观测值独立、忽略起始数据误差时）</p>
+        <p>第 n 点坐标中误差：<span class="eq">m<sub>X</sub>² = Σ m<sub>S</sub>²cos²α<sub>i</sub> + Σ (m<sub>β</sub>/ρ)²(Σ<sub>i≥j</sub> S<sub>i</sub> sin α<sub>i</sub>)²</span>，
+          Y 向把 cos 换 sin、符号不影响平方。</p>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    单文件网页 · 双击即用 · 数据只存在本机浏览器里，不上传
+  </footer>
+</div>
+
+<script id="core">
+/* ===== 纯计算核心：不碰 DOM，可单独测试 ===== */
+(function(){
+  'use strict';
+  var D2R = Math.PI / 180;
+  var R2D = 180 / Math.PI;
+
+  function norm360(deg){
+    var d = deg % 360;
+    if (d < 0) d += 360;
+    if (d >= 360 || d === 0) d = 0;   /* 兜住 360 和 -0，保证落在 [0,360) */
+    return d;
+  }
+
+  /* 严格数字：null / 空串 / 空白 一律 NaN，不被 Number() 当成 0 */
+  function numStrict(v){
+    if (v === null || v === undefined) return NaN;
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    var t = String(v).trim();
+    if (!t) return NaN;
+    var n = Number(t);
+    return isFinite(n) ? n : NaN;
+  }
+
+  /* 解析角度输入，返回 {ok, deg, msg} */
+  function parseAngle(raw, mode){
+    var s = (raw === null || raw === undefined) ? '' : String(raw).trim();
+    if (!s) return { ok: false, empty: true, deg: NaN, msg: '空' };
+
+    /* 全角数字与常见符号归一 */
+    s = s.replace(/[０-９]/g, function(c){
+      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+    }).replace(/．/g, '.').replace(/－/g, '-');
+    s = s.replace(/[°º˚度]/g, ' ').replace(/[′’']/g, ' ').replace(/[″”"]/g, ' ')
+         .replace(/[分]/g, ' ').replace(/[秒]/g, ' ');
+
+    var neg = false;
+    if (/^\s*[-−]/.test(s)) { neg = true; s = s.replace(/^\s*[-−]/, ''); }
+    s = s.replace(/[-−]/g, ' ');
+    var parts = s.split(/\s+/).filter(Boolean);
+    if (!parts.length) return { ok: false, empty: true, deg: NaN, msg: '空' };
+
+    if (parts.length > 3) return { ok: false, deg: NaN, msg: '段数太多（只认 度 分 秒）' };
+    if (parts.length >= 3) {
+      if (!/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1]) || !/^\d+(\.\d+)?$/.test(parts[2]))
+        return { ok: false, deg: NaN, msg: '格式不对' };
+      var d1 = parseInt(parts[0], 10), m1 = parseInt(parts[1], 10), s1 = parseFloat(parts[2]);
+      if (m1 >= 60 || s1 >= 60) return { ok: false, deg: NaN, msg: '分或秒 ≥ 60' };
+      var v1 = d1 + m1 / 60 + s1 / 3600;
+      return { ok: true, deg: neg ? -v1 : v1 };
+    }
+    if (parts.length === 2) {
+      if (!/^\d+$/.test(parts[0]) || !/^\d+(\.\d+)?$/.test(parts[1]))
+        return { ok: false, deg: NaN, msg: '格式不对' };
+      var d2 = parseInt(parts[0], 10), m2 = parseFloat(parts[1]);
+      if (m2 >= 60) return { ok: false, deg: NaN, msg: '分 ≥ 60' };
+      var v2 = d2 + m2 / 60;
+      return { ok: true, deg: neg ? -v2 : v2 };
+    }
+
+    var one = parts[0];
+    if (!/^\d+(\.\d+)?$/.test(one)) return { ok: false, deg: NaN, msg: '不是数字' };
+
+    if (mode === 'dec') {
+      var vd = parseFloat(one);
+      return { ok: true, deg: neg ? -vd : vd };
+    }
+
+    /* 度分秒连写：小数前两位=分，第3-4位=秒，其后为秒的小数 */
+    var sp = one.split('.');
+    var ip = sp[0];
+    var frac = (sp[1] || '');
+    var padded = frac + '0000';
+    var dd = parseInt(ip, 10);
+    var mm = parseInt(padded.slice(0, 2), 10);
+    var ssInt = parseInt(padded.slice(2, 4), 10);
+    /* 第 5 位起是秒的小数：123.45365 = 123°45′36.5″ */
+    var ss = ssInt + (frac.length > 4 ? parseFloat('0.' + frac.slice(4)) : 0);
+    if (mm >= 60) return { ok: false, deg: NaN, msg: '分 ≥ 60' };
+    if (ss >= 60) return { ok: false, deg: NaN, msg: '秒 ≥ 60' };
+    var v3 = dd + mm / 60 + ss / 3600;
+    return { ok: true, deg: neg ? -v3 : v3 };
+  }
+
+  /* 十进制度 → 度分秒文本（秒取整） */
+  /* 数值修约：四舍六入五看前（GB/T 8170 规则，与 JS 的 toFixed 不同）
+     - 尾数 <5 舍去、>5 进一
+     - 正好是 5：看保留位末位，奇数进一、偶数舍去
+     纯字符串拼装，不经过浮点除法，避免 1.005 → 1.004 这类误差。 */
+  function fmtFixed(x, d) {
+    if (x === null || x === undefined || !isFinite(x)) return '—';
+    if (d === undefined) d = 3;
+    var neg = (x < 0);
+    var a = Math.abs(x);
+    var scaled = a * Math.pow(10, d);
+    var fl = Math.floor(scaled);
+    var diff = scaled - fl;
+    /* 容差只用来吸收"浮点表示误差"，必须按 ulp 量级取。
+       原先写 1e-9*scaled，坐标到 3.8e6 时 eps 涨到 3.8，把 diff 的判断整个压垮了。 */
+    var eps = Math.max(1e-12, Math.abs(scaled) * 2.220446049250313e-16 * 8);
+    var n;
+    if (diff > 0.5 + eps) n = fl + 1;
+    else if (diff < 0.5 - eps) n = fl;
+    else n = (fl % 2 === 0) ? fl : fl + 1;   /* 正好 5 → 五看前 */
+    var s = String(n);
+    while (s.length <= d) s = '0' + s;
+    var ip = d > 0 ? s.slice(0, s.length - d) : s;
+    var fp = d > 0 ? s.slice(s.length - d) : '';
+    return (neg && n !== 0 ? '-' : '') + ip + (d > 0 ? '.' + fp : '');
+  }
+
+  function fmtDMS(deg){
+    if (deg === null || deg === undefined || !isFinite(deg)) return '—';
+    var d = norm360(deg);
+    /* 秒保留 0.1″（规范取位：三、四等 0.1″，一级及以下 1″）。
+       原先 Math.round(d*3600) 会把 12.43″ 显示成 12″，看着像丢精度。 */
+    var total = Math.round(d * 36000) / 10;
+    var dd = Math.floor(total / 3600) % 360;
+    var rem = total - Math.floor(total / 3600) * 3600;
+    var mm = Math.floor(rem / 60);
+    var ss = Math.round((rem - mm * 60) * 10) / 10;
+    if (ss >= 60) { ss -= 60; mm++; }
+    if (mm >= 60) { mm -= 60; dd = (dd + 1) % 360; }
+    var ssStr = (ss < 10 ? '0' : '') + (ss % 1 === 0 ? String(ss) : ss.toFixed(1));
+    return dd + '°' + (mm < 10 ? '0' + mm : mm) + '′' + ssStr + '″';
+  }
+
+  /* 主计算：cfg = {x0,y0,alpha0(deg),angleType:'left'|'right',distType:'horiz'|'slope',
+                   rows:[{id,beta(deg),dist,vangle(deg)}]}
+     注：界面数据行的字段名是 zenith，调用本函数前已按「竖直角/天顶距」换算成竖直角 vangle。 */
+  function computeTraverse(cfg){
+    var res = { rows: [], ok: true, errors: [], endX: NaN, endY: NaN, totalDist: 0 };
+    var X = numStrict(cfg.x0), Y = numStrict(cfg.y0);
+    var a0 = numStrict(cfg.alpha0);
+    var broken = false, pendingStop = false;
+
+    if (!isFinite(X) || !isFinite(Y)) {
+      res.ok = false; broken = true;
+      res.errors.push({ row: -1, text: '起始坐标不是有效数字' });
+    }
+    /* 方位角模式下 a0 可空（每行自己就是绝对方位角） */
+    if (!isFinite(a0) && cfg.angleMode !== 'azimuth') {
+      res.ok = false; broken = true;
+      res.errors.push({ row: -1, text: '后视方位角不是有效数字' });
+    }
+
+    /* alphaBack = 测站 -> 后视点 的方位角。
+       第 1 站的后视方向就是 alpha0；之后每一站的后视点都是上一个测站，
+       所以算完一站，下一站的 alphaBack = 本边方位角 + 180°。 */
+    var alphaBack = norm360(a0);
+    var cum = 0;
+
+    for (var i = 0; i < cfg.rows.length; i++) {
+      var r = cfg.rows[i];
+      if (broken) {
+        res.rows.push({
+          id: r.id,
+          bad: !pendingStop,
+          pending: pendingStop,
+          msg: pendingStop ? '等上一行填完整后再算' : '前序数据有误，已停止推算'
+        });
+        continue;
+      }
+      if (r.incomplete) {
+        res.rows.push({ id: r.id, bad: false, pending: true, msg: '这一行还没填完整' });
+        broken = true; pendingStop = true;
+        continue;
+      }
+      var beta = numStrict(r.beta);
+      if (!isFinite(beta)) {
+        res.ok = false; broken = true;
+        res.errors.push({ row: i, text: r.reason || '转折角无效' });
+        res.rows.push({ id: r.id, bad: true, msg: r.reason || '角度无效' });
+        continue;
+      }
+      var S = numStrict(r.dist);
+      if (!isFinite(S) || S <= 0) {
+        res.ok = false; broken = true;
+        res.errors.push({ row: i, text: r.distReason || '边长必须大于 0' });
+        res.rows.push({ id: r.id, bad: true, msg: r.distReason || '边长无效' });
+        continue;
+      }
+      if (cfg.distType === 'slope') {
+        var V = numStrict(r.vangle);
+        if (!isFinite(V)) {
+          res.ok = false; broken = true;
+          res.errors.push({ row: i, text: '斜距模式下竖直角不能空' });
+          res.rows.push({ id: r.id, bad: true, msg: '竖直角无效' });
+          continue;
+        }
+        if (Math.abs(V) >= 89.99995) {
+          res.ok = false; broken = true;
+          res.errors.push({ row: i, text: '竖直角绝对值接近 90°，改平后平距趋近 0' });
+          res.rows.push({ id: r.id, bad: true, msg: '竖直角超范围' });
+          continue;
+        }
+        S = S * Math.cos(V * D2R);
+      }
+
+      /* 两种输入方式（2026-12-01 加，用户实测设计轴线后提的）：
+         turning（默认）：每行填"从后视方向转过来的角"，α前 = α后视 ± β
+         azimuth        ：每行填的就是这条边本身的绝对方位角，直接用，不再叠 a0 */
+      var alpha;
+      if (cfg.angleMode === 'azimuth') {
+        alpha = norm360(beta);
+      } else {
+        alpha = (cfg.angleType === 'right')
+          ? norm360(alphaBack - beta)
+          : norm360(alphaBack + beta);
+      }
+
+      var dx = S * Math.cos(alpha * D2R);
+      var dy = S * Math.sin(alpha * D2R);
+      X += dx; Y += dy;
+      cum += S;
+      res.rows.push({
+        id: r.id, bad: false, alpha: alpha, alphaBack: alphaBack, beta: beta,
+        dist: S, dx: dx, dy: dy, x: X, y: Y, cumDist: cum
+      });
+
+      alphaBack = norm360(alpha + 180);   /* 下一站的后视方向指向本测站 */
+    }
+    res.endX = X; res.endY = Y; res.totalDist = cum;
+    return res;
+  }
+
+  /* 点位中误差估算：mb 秒, ms 毫米, m0 起始点坐标中误差毫米 */
+  function estimateErrors(res, mb, ms, m0){
+    var out = [];
+    var valid = res.rows.filter(function(r){ return !r.bad && !r.pending; });
+    if (!valid.length) return out;
+    var rho = 206264.806; /* 1 rad in seconds */
+    var mBeta = (Number(mb) || 0) / rho;      /* 弧度 */
+    var mS = (Number(ms) || 0) / 1000;        /* 米 */
+    var mX0 = (Number(m0) || 0) / 1000;
+    var mY0 = mX0;
+
+    for (var k = 0; k < valid.length; k++) {
+      var vx = mX0 * mX0, vy = mY0 * mY0;
+      /* 边长误差项 */
+      for (var i = 0; i <= k; i++) {
+        var a = valid[i].alpha * D2R;
+        vx += mS * mS * Math.cos(a) * Math.cos(a);
+        vy += mS * mS * Math.sin(a) * Math.sin(a);
+      }
+      /* 角度误差项：第 j 个角的误差影响第 j..k 条边 */
+      for (var j = 0; j <= k; j++) {
+        var sx = 0, sy = 0;
+        for (var t = j; t <= k; t++) {
+          var at = valid[t].alpha * D2R;
+          sx += valid[t].dist * Math.sin(at);
+          sy += valid[t].dist * Math.cos(at);
+        }
+        vx += mBeta * mBeta * sx * sx;
+        vy += mBeta * mBeta * sy * sy;
+      }
+      out.push({
+        id: valid[k].id,
+        mX: Math.sqrt(vx) * 1000,
+        mY: Math.sqrt(vy) * 1000,
+        mP: Math.sqrt(vx + vy) * 1000
+      });
+    }
+    return out;
+  }
+
+  /* ===== 规范模板与限差核查（2026-12-01 加） =====
+     数据来源全部是规范原文，见 tools/survey/ 下五份转录文档。
+     本函数只做"对照告警"，不参与坐标推算——改它不会让坐标变。 */
+  var NORMS = {
+    'GB50026-2020': {
+      name: 'GB 50026-2020 工程测量标准',
+      kind: '图根支导线',
+      clause: '5.2.8 + 表 5.2.8',
+      avgSide: { '1:500': 100, '1:1000': 150, '1:2000': 250, '1:5000': 350 },
+      avgSideIsMax: true,
+      maxEdges: { '1:500': 3, '1:1000': 3, '1:2000': 4, '1:5000': 4 },
+      circumDiff: 40,
+      roundTripRel: 3000,
+      assume: '仅限难以布设附合导线的困难地区（5.2.8 原文）',
+      note: '5.2.8 原文：图根支导线平均边长及边数不应超过表 5.2.8 的规定（表 5.2.8 无表下注释）。本标准第 5 章仅对图根级规定了图根支导线；第 3 章一般等级导线的限差表中未列入支导线。地下/管廊等专项章节另有支导线规定（如第 8 章），本工具未录入。本页只校核边数与边长，不代表外业观测精度合格。'
+    },
+    'CJJT8-2011': {
+      name: 'CJJ/T 8-2011 城市测量规范',
+      kind: '第 4 章未设支导线',
+      clause: '4.1 / 4.4 / 4.6 已核查',
+      avgSide: null,
+      maxEdges: null,
+      circumDiff: null,
+      roundTripRel: null,
+      note: '已核查第 4 章平面控制测量（4.1 一般规定、4.4 导线测量、4.6 成果整理），未见支导线条款。本工具未录入该规范其余章节（如地形图测绘中的图根控制），若那里另有支导线规定，请以原文为准。'
+    },
+    'GBT50308-2017': {
+      name: 'GB/T 50308-2017 城市轨道交通工程测量规范',
+      kind: '图根导线中的支导线',
+      clause: '5.2.3 + 表 5.2.4 注 3',
+      avgSide: { '1:500': 80, '1:1000': 150, '1:2000': 250 },
+      maxEdges: { '1:500': 4, '1:1000': 4, '1:2000': 4 },
+      attachLen: { '1:500': 900, '1:1000': 1800, '1:2000': 3000 },
+      lenRatio: 1 / 3,
+      circumDiff: null,
+      roundTripRel: null,
+      assume: '仅限现场条件无法布设附合图根导线的场合（5.2.3 原文）',
+      note: '表 5.2.4 注 3：支导线长度不超过附合导线长度的 1/3，边数不应超过 4 条；水平角测左右角各一测回。本页只校核边数与总长，不代表外业观测精度合格。'
+    }
+  };
+
+  var NORM_KEYS = ['GB50026-2020', 'CJJT8-2011', 'GBT50308-2017'];
+
+  /* 可测对象：用户新建自定义限值时，从这些里选一个来判定 */
+  var METRICS = [
+    { k: 'edges',    label: '边数',         unit: '条' },
+    { k: 'avgSide',  label: '平均边长',     unit: 'm' },
+    { k: 'totalLen', label: '导线总长',     unit: 'm' },
+    { k: 'maxSide',  label: '最长边',       unit: 'm' },
+    { k: 'minSide',  label: '最短边',       unit: 'm' },
+    { k: 'ratio',    label: '最长边比最短边', unit: '' }
+  ];
+
+  var OV_NAME = {
+    maxEdges: '边数上限', avgSide: '平均边长', circumDiff: '圆周角闭合差',
+    roundTripRel: '往返相对误差', lenRatio: '长度比'
+  };
+
+  /* 支导线限差核查
+     cfg: {normKey, scale, overrides:{maxEdges,avgSide,circumDiff,...}, rows:[{dist}]}
+     返回 {items:[{level,text}], basis:'依据：…', normKey, changed:[]} */
+  function checkLimits(cfg) {
+    cfg = cfg || {};
+    var out = { items: [], basis: '', normKey: cfg.normKey || 'GB50026-2020', changed: [], invalid: [], missing: [], overridden: {} };
+    var tpl = NORMS[out.normKey];
+    if (!tpl) { out.items.push({ level: 'err', text: '未知规范模板：' + out.normKey }); return out; }
+
+    var ov = cfg.overrides || {};
+    var scale = cfg.scale || '1:500';
+    var rows = cfg.rows || [];
+
+    /* 模板取值，区分三种情形（2026-12-01 修：原先把①②混为一谈，导致轨交/CJJ 每次误报"未收录"）：
+       ① 规范本来就没有这一项 → absent，不告警
+       ② 按比例尺分表但没收录当前比例尺 → missing，告警"已跳过"
+       ③ 正常取到值 */
+    function tplValOf(k) {
+      var t = tpl[k];
+      if (t === undefined || t === null) return { v: null, absent: true };
+      if (typeof t !== 'object') return { v: t };
+      if (t[scale] === undefined) return { v: null, missing: true };
+      return { v: t[scale] };
+    }
+
+    function eff(k) {
+      var name = OV_NAME[k] || k;
+      var tv = tplValOf(k);
+      var tplV = tv.v;
+      var hasOv = (ov[k] !== null && ov[k] !== undefined && String(ov[k]).trim() !== '');
+
+      if (hasOv) {
+        var v = numStrict(ov[k]);
+        if (!isFinite(v) || v <= 0) {
+          out.invalid.push(tplV === null
+            ? '「' + name + '」填的「' + ov[k] + '」不是有效正数，已忽略（该项规范本来就没有值）'
+            : '「' + name + '」填的「' + ov[k] + '」不是有效正数，已忽略并按规范值检查');
+          return tplV;
+        }
+        if (tplV !== null && Math.abs(v - tplV) < 1e-9) return tplV;
+        out.changed.push(name);
+        out.overridden[k] = true;
+        return v;
+      }
+
+      if (tv.missing) out.missing.push(name);
+      return tplV;
+    }
+
+    var maxEdges = eff('maxEdges');
+    var avgSide = eff('avgSide');
+    var circum = eff('circumDiff');
+    var rtrip = eff('roundTripRel');
+
+    /* 依据：条款号永远保留，改过就追加"自定义" */
+    out.basis = '依据：' + tpl.name + ' ' + (tpl.kind || '') + '（' + (tpl.clause || '') + '）';
+    if (out.changed.length) out.basis += ' · 改规范值 ' + out.changed.length + ' 项：' + out.changed.join('、');
+    var customs = cfg.customs || [];
+    if (customs.length) out.basis += ' · 另含用户自定限值 ' + customs.length + ' 项（非规范）';
+
+    if (out.invalid.length) out.items.push({ level: 'err', text: out.invalid.join('；') });
+    if (out.missing.length) out.items.push({ level: 'warn', text: tpl.name + ' 未收录「' + scale + '」的：' + out.missing.join('、') + '，对应限差已跳过检查' });
+
+    var n = rows.length, total = 0, cnt = 0;
+    for (var i = 0; i < n; i++) {
+      var d = numStrict(rows[i].dist);
+      if (isFinite(d) && d > 0) { total += d; cnt++; }
+    }
+
+    var partial = (cnt > 0 && cnt < n);
+
+    if (n === 0) {
+      out.items.push({ level: 'info', text: '还没有录入边，无从对照限差。' });
+    } else {
+      if (cnt < n) out.items.push({ level: 'warn', text: '有 ' + (n - cnt) + ' 条边没有有效边长，边数按录入行数计；平均边长与总长只按 ' + cnt + ' 条算，结果可能不全。' });
+
+      if (maxEdges !== null) {
+        var ew = out.overridden.maxEdges ? '自定义上限' : '规范上限';
+        if (n > maxEdges) out.items.push({ level: 'err', text: '边数 ' + n + ' 条，超过' + ew + ' ' + maxEdges + ' 条（' + scale + '）' });
+        else out.items.push({ level: 'ok', text: '边数 ' + n + '/' + maxEdges + ' 条，未超限' });
+      }
+
+      if (avgSide !== null && cnt > 0) {
+        var avg = total / cnt;
+        if (tpl.avgSideIsMax) {
+          /* 原文：图根支导线平均边长及边数"不应超过"表 5.2.8 —— 是上限，不是参考值。
+             偏短不违反本条（偏短是多设站的问题，规范另有别的约束）。 */
+          var aw = out.overridden.avgSide ? '自定义上限' : '规范上限';
+          if (avg > avgSide + 1e-9) {
+            out.items.push({ level: 'err', text: '平均边长 ' + avg.toFixed(1) + ' m，超过' + aw + ' ' + avgSide + ' m' });
+          } else {
+            out.items.push({ level: 'ok', text: '平均边长 ' + avg.toFixed(1) + ' m ≤ ' + aw + ' ' + avgSide + ' m' });
+          }
+        } else {
+          /* 原文只说"应符合表的要求"，未明确此值为上限。
+             → 一律纯 info：既不判超限，也不亮代表"检核通过"的绿灯。 */
+          out.items.push({ level: 'info', text: '平均边长 ' + avg.toFixed(1) + ' m（表中参考值 ' + avgSide + ' m；该规范原文未明确此值为上限，仅作参考，不作超限判定）' });
+        }
+      }
+
+      if (tpl.attachLen && tpl.lenRatio) {
+        var base = tpl.attachLen[scale];
+        if (base === undefined) {
+          out.items.push({ level: 'warn', text: tpl.name + ' 未收录「' + scale + '」的附合导线长度，支导线总长上限算不出来，已跳过' });
+        } else if (cnt > 0) {
+          /* 必须在有有效边长时才算；否则 total=0 会得出"0 m 未超限"的假通过 */
+          var lim = base * tpl.lenRatio;
+          if (total > lim + 1e-9) out.items.push({ level: 'err', text: '导线总长 ' + total.toFixed(0) + ' m，超过上限 ' + lim.toFixed(0) + ' m（附合导线 ' + base + ' m 的 1/3）' });
+          else out.items.push({ level: 'ok', text: '导线总长 ' + total.toFixed(0) + ' m / 上限 ' + lim.toFixed(0) + ' m，未超限' });
+        }
+      }
+    }
+
+    if (circum !== null || rtrip !== null) {
+      var parts = [];
+      if (circum !== null) parts.push('圆周角闭合差 ≤' + circum + '″');
+      if (rtrip !== null) parts.push('边长往返相对误差 ≤1/' + rtrip);
+      out.items.push({ level: 'info', text: '规范另要求：' + parts.join('、') + '。本程序不采集左右角与往返测数据，这两项请自行核对。' });
+    }
+
+    /* 用户自建限值：选一个可测对象 + 阈值，超出即告警 */
+    if (customs.length) {
+      var mx = -Infinity, mn = Infinity;
+      for (var q = 0; q < n; q++) {
+        var dv = numStrict(rows[q].dist);
+        if (isFinite(dv) && dv > 0) { if (dv > mx) mx = dv; if (dv < mn) mn = dv; }
+      }
+      /* 没有有效数据时一律 null，不拿 0 去比阈值：
+         - edges 一条都没有 → null（原先是 n=0，会得出"边数 0 ≤ 3 合格"）
+         - 比值至少要 2 条边才有意义（1 条时 mx===mn 恒为 1） */
+      var M = {
+        edges: n > 0 ? n : null,
+        avgSide: cnt ? total / cnt : null,
+        totalLen: cnt ? total : null,
+        maxSide: cnt ? mx : null,
+        minSide: cnt ? mn : null,
+        ratio: (cnt >= 2 && mn > 0) ? mx / mn : null
+      };
+      var VALID_M = { edges: 1, avgSide: 1, totalLen: 1, maxSide: 1, minSide: 1, ratio: 1 };
+
+      customs.forEach(function (c) {
+        var lab = c.name || c.metric || '未命名';
+        var uv = c.unit ? ' ' + c.unit : '';
+
+        /* ① 先校验配置本身：对象名与阈值都必须合法 */
+        if (!VALID_M[c.metric]) {
+          out.items.push({ level: 'err', text: '「' + lab + '」（用户自定）校核对象「' + c.metric + '」不认识，已跳过' });
+          return;
+        }
+        if (c.cmp !== 'max' && c.cmp !== 'min') {
+          out.items.push({ level: 'err', text: '「' + lab + '」（用户自定）条件只能是 max 或 min，已跳过' });
+          return;
+        }
+        var lim = numStrict(c.limit);
+        if (!isFinite(lim) || lim <= 0) {
+          out.items.push({ level: 'err', text: '「' + lab + '」（用户自定）阈值「' + c.limit + '」不是有效正数，已跳过' });
+          return;
+        }
+
+        /* ② 再看这个量算不算得出来 */
+        var v = M[c.metric];
+        if (v === null || v === undefined || !isFinite(v)) {
+          var why = (c.metric === 'ratio') ? '至少要 2 条有效边长' : '数据不全';
+          out.items.push({ level: 'info', text: '「' + lab + '」（用户自定）暂时算不出来：' + why });
+          return;
+        }
+
+        var vv = (c.metric === 'edges') ? String(v)
+               : (Math.abs(v) >= 100 ? v.toFixed(1) : String(Math.round(v * 1000) / 1000));
+
+        /* ③ 边长不全时，依赖全线的量不给"通过"结论 */
+        var incomplete = partial && c.metric !== 'edges';
+        var tail = incomplete ? '（仅计入 ' + cnt + '/' + n + ' 条有效边，不作通过结论）' : '';
+        var sym = (c.cmp === 'min') ? '≥' : '≤';
+        var word = (c.cmp === 'min') ? '自定下限' : '自定上限';
+        var bad = (c.cmp === 'min') ? (v < lim - 1e-9) : (v > lim + 1e-9);
+
+        if (bad) {
+          out.items.push({ level: 'err', text: lab + ' ' + vv + uv + '，' + (c.cmp === 'min' ? '小于' : '超过') + word + ' ' + lim + uv + tail });
+        } else {
+          out.items.push({ level: incomplete ? 'info' : 'ok', text: lab + ' ' + vv + uv + ' ' + sym + ' ' + word + ' ' + lim + uv + tail });
+        }
+      });
+    }
+
+    if (tpl.assume) out.items.push({ level: 'info', text: '适用前提：' + tpl.assume });
+    if (tpl.note) out.items.push({ level: 'info', text: tpl.note });
+
+    return out;
+  }
+
+  globalThis.TraverseCore = {
+    D2R: D2R, R2D: R2D,
+    norm360: norm360,
+    numStrict: numStrict,
+    parseAngle: parseAngle,
+    fmtDMS: fmtDMS,
+    computeTraverse: computeTraverse,
+    estimateErrors: estimateErrors,
+    checkLimits: checkLimits,
+    fmtFixed: fmtFixed,
+    NORMS: NORMS,
+    NORM_KEYS: NORM_KEYS,
+    METRICS: METRICS
+  };
+})();
+</script>
+
+<script>
+/* ===== 界面层 ===== */
+(function () {
+  'use strict';
+  var C = globalThis.TraverseCore;
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    x0: $('x0'), y0: $('y0'), a0: $('a0'),
+    angMode: $('angMode'), angleType: $('angleType'), distType: $('distType'),
+    vtype: $('vtype'), azMode: $('azMode'), thAngle: $('thAngle'), show6: $('show6'),
+    importBtn: $('importBtn'), importFile: $('importFile'), saveProject: $('saveProject'),
+    obsBody: $('obsBody'), resBody: $('resBody'), msg: $('msg'),
+    mb: $('mb'), ms: $('ms'), m0: $('m0'), errBody: $('errBody'),
+    sumLen: $('sumLen'), sumX: $('sumX'), sumY: $('sumY'), sumN: $('sumN'),
+    basis: $('basis'), limits: $('limits'),
+    normSel: $('normSel'), scaleSel: $('scaleSel'), normNote: $('normNote'),
+    limFlds: $('limFlds'), normReset: $('normReset'),
+    cfgExport: $('cfgExport'), cfgImport: $('cfgImport'),
+    cstAdd: $('cstAdd'), cstList: $('cstList'), cstForm: $('cstForm'),
+    cstName: $('cstName'), cstMetric: $('cstMetric'), cstCmp: $('cstCmp'),
+    cstLimit: $('cstLimit'), cstUnit: $('cstUnit'),
+    cstSave: $('cstSave'), cstCancel: $('cstCancel')
+  };
+
+  var rows = [];
+  var seq = 1;
+  var timer = null;
+  var lastRes = null;
+  var STORE = 'traverse-calc-v1';
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function num(v) {
+    var t = String(v == null ? '' : v).trim().replace(/,/g, '');
+    if (!t) return NaN;
+    var n = Number(t);
+    return isFinite(n) ? n : NaN;
+  }
+  /* 坐标与边长显示：默认 4 位小数（0.1 mm），按「四舍六入五看前」修约；
+     勾选「看 6 位」时显示 6 位原始小数，便于自己判断。 */
+  var show6 = false;
+  function fx(v, d) {
+    if (v == null || !isFinite(v)) return '—';
+    return C.fmtFixed(v, (d == null) ? (show6 ? 6 : 4) : d);
+  }
+  function anglePh() {
+    return el.angMode.value === 'dec' ? '如 90.76' : '如 90 45 36.4';
+  }
+  function newRow() {
+    return { id: String(seq++), angle: '', dist: '', zenith: '' };
+  }
+
+  /* ---------- 观测表渲染（只在增删行时全量重建） ---------- */
+  function renderObs(focusIdx) {
+    var h = '';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      h += '<tr data-i="' + i + '">'
+        + '<td class="idx">' + (i + 1) + '</td>'
+        + '<td><input data-f="id" value="' + esc(r.id) + '" autocomplete="off"></td>'
+        + '<td><input data-f="angle" value="' + esc(r.angle) + '" autocomplete="off" placeholder="' + anglePh() + '"></td>'
+        + '<td><input data-f="dist" value="' + esc(r.dist) + '" autocomplete="off" inputmode="decimal" placeholder="m"></td>'
+        + '<td class="only-slope"><input data-f="zenith" value="' + esc(r.zenith) + '" autocomplete="off" placeholder="' + (el.vtype.value === 'zenith' ? '天顶距' : '±竖直角') + '"></td>'
+        + '<td class="mid"><button class="btn del" data-act="del" type="button" title="删除这一行">✕</button></td>'
+        + '</tr>';
+    }
+    el.obsBody.innerHTML = h;
+    document.body.classList.toggle('slope-mode', el.distType.value === 'slope');
+    if (focusIdx != null && el.obsBody.children[focusIdx]) {
+      var inp = el.obsBody.children[focusIdx].querySelector('input[data-f="id"]');
+      if (inp) inp.focus();
+    }
+  }
+
+  /* ---------- 主计算与渲染 ---------- */
+  function render() {
+    var mode = el.angMode.value;
+    var slope = el.distType.value === 'slope';
+    var cfgRows = [];
+    var rowMap = [];
+    var gapRows = [];
+    var lastFilled = -1;
+    for (var z = 0; z < rows.length; z++) {
+      if (String(rows[z].angle).trim() || String(rows[z].dist).trim()) lastFilled = z;
+    }
+
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var rawA = String(r.angle).trim();
+      var rawD = String(r.dist).trim();
+      if (!rawA && !rawD) {                  /* 空行：中间空行要告警，末尾空行跳过 */
+        if (i < lastFilled) gapRows.push(i);
+        continue;
+      }
+      var bp = C.parseAngle(rawA, mode);
+      var dist = num(rawD);
+      var rawV = String(r.zenith).trim();
+      var vp = slope ? C.parseAngle(rawV, mode) : { ok: true, deg: 0 };
+      var vDeg = vp.ok ? vp.deg : NaN;
+      /* 天顶距 → 竖直角：V = 90° − Z */
+      if (slope && el.vtype.value === 'zenith' && isFinite(vDeg)) vDeg = 90 - vDeg;
+
+      var angErr = rawA !== '' && !bp.ok;
+      var distErr = rawD !== '' && (!isFinite(dist) || dist <= 0);
+      var vErr = slope && rawV !== '' && !vp.ok;
+      var hasErr = angErr || distErr || vErr;
+      var incomplete = !hasErr && (rawA === '' || rawD === '' || (slope && rawV === ''));
+
+      cfgRows.push({
+        id: r.id,
+        beta: bp.ok ? bp.deg : NaN,
+        dist: dist,
+        vangle: vDeg,
+        incomplete: incomplete,
+        reason: angErr ? ('转折角' + (bp.msg || '格式不对')) : null,
+        distReason: distErr ? '边长必须大于 0' : null
+      });
+      rowMap.push(i);
+    }
+
+    /* 空表 */
+    if (!cfgRows.length) {
+      lastRes = null;
+      el.resBody.innerHTML = '<tr><td colspan="7" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
+      el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
+      el.sumLen.textContent = '—'; el.sumX.textContent = '—';
+      el.sumY.textContent = '—'; el.sumN.textContent = '—';
+      setMsg('', '');
+      markRows([], []);
+      renderNorm({ rows: [] });   /* 空表也要显示"依据"，它是规范信息、与有没有数据无关 */
+      return;
+    }
+
+    var res = C.computeTraverse({
+      x0: num(el.x0.value), y0: num(el.y0.value),
+      alpha0: C.parseAngle(el.a0.value, mode).deg,
+      angleMode: el.azMode.checked ? 'azimuth' : 'turning',
+      angleType: el.angleType.value,
+      distType: el.distType.value,
+      rows: cfgRows
+    });
+    lastRes = res;
+
+    /* 结果表 */
+    var h = '';
+    h += '<tr class="startrow">'
+      + '<td><b>起算点</b></td>'
+      + '<td class="num">' + (isFinite(C.parseAngle(el.a0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.a0.value, mode).deg) : '—') + '</td>'
+      + '<td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+      + '<td class="num">' + fx(num(el.x0.value)) + '</td>'
+      + '<td class="num">' + fx(num(el.y0.value)) + '</td></tr>';
+
+    for (var k = 0; k < res.rows.length; k++) {
+      var o = res.rows[k];
+      if (o.pending) {
+        h += '<tr><td>' + esc(o.id) + '</td><td colspan="6" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
+      } else if (o.bad) {
+        h += '<tr><td>' + esc(o.id) + '</td><td colspan="6" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
+      } else {
+        h += '<tr>'
+          + '<td>' + esc(o.id) + '</td>'
+          + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
+          + '<td class="num">' + fx(o.dist) + '</td>'
+          + '<td class="num">' + fx(o.dx) + '</td>'
+          + '<td class="num">' + fx(o.dy) + '</td>'
+          + '<td class="num">' + fx(o.x) + '</td>'
+          + '<td class="num">' + fx(o.y) + '</td>'
+          + '</tr>';
+      }
+    }
+    el.resBody.innerHTML = h;
+
+    /* 汇总 */
+    var okRows = res.rows.filter(function (x) { return !x.bad && !x.pending; });
+    el.sumLen.textContent = okRows.length ? fx(res.totalDist) + ' m' : '—';
+    el.sumX.textContent = okRows.length ? fx(res.endX) : '—';
+    el.sumY.textContent = okRows.length ? fx(res.endY) : '—';
+    el.sumN.textContent = okRows.length ? okRows.length + ' 点' : '—';
+
+    /* 错误行与未完成行标记 */
+    var badIdx = [], pendIdx = [];
+    for (var q = 0; q < res.rows.length; q++) {
+      if (res.rows[q].bad) badIdx.push(rowMap[q]);
+      else if (res.rows[q].pending) pendIdx.push(rowMap[q]);
+    }
+    markRows(badIdx.concat(gapRows), pendIdx);
+
+    /* 顶部消息：错误里带的是 cfgRows 下标，映射回观测表行号 */
+    if (gapRows.length) {
+      res.errors.unshift({
+        row: -1,
+        text: '第 ' + gapRows.map(function (n) { return n + 1; }).join('、')
+          + ' 行是空的但后面还有数据——这会把后面的角接到前面去，请补上或删掉'
+      });
+    }
+    if (res.errors.length) {
+      setMsg('err', res.errors.map(function (e) {
+        if (!e || typeof e !== 'object') return String(e);
+        if (e.row == null || e.row < 0) return e.text;
+        var ui = rowMap[e.row];
+        var rowNo = (ui == null ? e.row : ui) + 1;
+        var pid = cfgRows[e.row] ? cfgRows[e.row].id : '';
+        return '第 ' + rowNo + ' 行' + (pid ? '（点号 ' + pid + '）' : '') + '：' + e.text;
+      }).join('；'));
+    }
+    else if (pendIdx.length) setMsg('warn', '还有 ' + pendIdx.length + ' 行没填完整（黄色），后面几行等它填完再算');
+    else if (!res.ok) setMsg('warn', '有数据不完整，请检查标红的行');
+    else setMsg('ok', '计算完成：' + okRows.length + ' 点，导线总长 ' + fx(res.totalDist) + ' m');
+
+    /* 精度估算 */
+    renderErr(res);
+    renderNorm(res);
+  }
+
+  function markRows(badIdx, pendIdx) {
+    var trs = el.obsBody.children;
+    var pend = pendIdx || [];
+    for (var i = 0; i < trs.length; i++) {
+      trs[i].classList.toggle('rowbad', badIdx.indexOf(i) >= 0);
+      trs[i].classList.toggle('rowpending', pend.indexOf(i) >= 0);
+    }
+  }
+
+  function setMsg(type, text) {
+    if (!type) { el.msg.className = 'msg'; el.msg.textContent = ''; return; }
+    el.msg.className = 'msg show ' + type;
+    el.msg.textContent = text;
+  }
+
+  function renderErr(res) {
+    var ok = res.rows.filter(function (x) { return !x.bad && !x.pending; });
+    if (!ok.length) {
+      el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
+      return;
+    }
+    var est = C.estimateErrors(res, num(el.mb.value), num(el.ms.value), num(el.m0.value));
+    var h = '';
+    for (var i = 0; i < est.length; i++) {
+      var e = est[i];
+      h += '<tr><td>' + esc(e.id) + '</td>'
+        + '<td class="num">' + e.mX.toFixed(1) + '</td>'
+        + '<td class="num">' + e.mY.toFixed(1) + '</td>'
+        + '<td class="num"><b>' + e.mP.toFixed(1) + '</b></td></tr>';
+    }
+    el.errBody.innerHTML = h;
+  }
+
+  /* ---------- 规范模板与限差 ---------- */
+  var normState = { key: 'GB50026-2020', scale: '1:500', overrides: {}, customs: [] };
+
+  function metricLabel(k) {
+    for (var i = 0; i < C.METRICS.length; i++) if (C.METRICS[i].k === k) return C.METRICS[i].label;
+    return k;
+  }
+
+  function renderCustomList() {
+    var box = el.cstList;
+    if (!box) return;
+    box.innerHTML = '';
+    (normState.customs || []).forEach(function (c, idx) {
+      var d = document.createElement('div');
+      d.className = 'cstitem';
+
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = c.name || metricLabel(c.metric);
+
+      var cond = document.createElement('span');
+      cond.className = 'cond';
+      cond.textContent = (c.cmp === 'min' ? '≥ ' : '≤ ') + c.limit + (c.unit ? ' ' + c.unit : '') +
+        '（校核' + metricLabel(c.metric) + '）';
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '删除';
+      del.addEventListener('click', function () {
+        normState.customs.splice(idx, 1);
+        renderCustomList();
+        render();
+        save();
+      });
+
+      d.appendChild(nm);
+      d.appendChild(cond);
+      d.appendChild(del);
+      box.appendChild(d);
+    });
+  }
+
+  var LIM_FIELDS = [
+    { k: 'maxEdges', label: '边数上限（条）' },
+    { k: 'avgSide', label: '平均边长（m）' },
+    { k: 'circumDiff', label: '圆周角闭合差（″）' },
+    { k: 'roundTripRel', label: '往返相对误差（1/N）' }
+  ];
+
+  function normTpl() { return C.NORMS[normState.key] || null; }
+
+  function tplValOf(k) {
+    var t = normTpl();
+    if (!t) return null;
+    var v = t[k];
+    if (v === undefined || v === null) return null;
+    if (typeof v === 'object') return (v[normState.scale] === undefined ? null : v[normState.scale]);
+    return v;
+  }
+
+  function renderNormEditor() {
+    var tpl = normTpl();
+    el.normNote.textContent = tpl ? (tpl.note || '') : '';
+
+    /* 顶部摘要：折叠状态下也要能一眼看见当前依据 */
+    var cur = document.getElementById('normCur');
+    if (cur) {
+      var nOv = 0;
+      for (var ok in normState.overrides) {
+        if (normState.overrides[ok] != null && String(normState.overrides[ok]).trim() !== '') nOv++;
+      }
+      cur.textContent = (tpl ? tpl.name : '未知规范') + ' · ' + normState.scale +
+        (nOv ? ' · 自定义 ' + nOv + ' 项' : ' · 规范原值');
+      cur.className = 'ns-cur' + (nOv ? ' custom' : '');
+    }
+
+    var box = el.limFlds;
+    box.innerHTML = '';
+    LIM_FIELDS.forEach(function (f) {
+      var tv = tplValOf(f.k);
+      var wrap = document.createElement('label');
+      wrap.className = 'fld';
+
+      var sp = document.createElement('span');
+      sp.textContent = f.label + ' ';
+      var em = document.createElement('em');
+      em.style.cssText = 'font-style:normal;color:#94a3b8;font-size:11px';
+      em.textContent = tv === null ? '（无）' : String(tv);
+      sp.appendChild(em);
+      if (normState.overrides[f.k] != null && String(normState.overrides[f.k]).trim() !== '') {
+        var tag = document.createElement('span');
+        tag.className = 'tag-ov';
+        tag.textContent = '已改';
+        sp.appendChild(tag);
+      }
+      wrap.appendChild(sp);
+
+      var inp = document.createElement('input');
+      inp.inputMode = 'decimal';
+      inp.autocomplete = 'off';
+      inp.placeholder = tv === null ? '规范未给' : String(tv);
+      /* 预填当前有效值：一眼看得出这是输入框，不是一个只读数字 */
+      var curVal = (normState.overrides[f.k] != null) ? normState.overrides[f.k] : tv;
+      inp.value = (curVal === null) ? '' : String(curVal);
+      if (normState.overrides[f.k] != null) inp.className = 'dirty';
+      inp.addEventListener('input', function () {
+        var raw = String(inp.value).trim();
+        var nv = Number(raw);
+        if (raw === '') {
+          delete normState.overrides[f.k];
+        } else if (isFinite(nv) && tv !== null && Math.abs(nv - tv) < 1e-9) {
+          delete normState.overrides[f.k];      /* 填回规范值 = 没改 */
+        } else {
+          normState.overrides[f.k] = raw;       /* 含非法值，交给 checkLimits 报错 */
+        }
+        inp.className = (normState.overrides[f.k] != null) ? 'dirty' : '';
+        var sp2 = wrap.firstChild;
+        var old = sp2.querySelector('.tag-ov');
+        if (old) sp2.removeChild(old);
+        if (normState.overrides[f.k] != null) {
+          var t2 = document.createElement('span');
+          t2.className = 'tag-ov';
+          t2.textContent = '已改';
+          sp2.appendChild(t2);
+        }
+        render();
+        save();
+      });
+      wrap.appendChild(inp);
+      box.appendChild(wrap);
+    });
+  }
+
+  function renderNorm(res) {
+    if (!el.basis) return;
+    var list = (res && res.rows) ? res.rows : [];
+    var cfgRows = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].dist != null) cfgRows.push({ dist: list[i].dist });
+    }
+    var out = C.checkLimits({
+      normKey: normState.key, scale: normState.scale,
+      overrides: normState.overrides, rows: cfgRows,
+      customs: normState.customs
+    });
+    el.basis.textContent = out.basis;
+
+    el.limits.innerHTML = '';
+    if (!cfgRows.length) return;
+    out.items.forEach(function (it) {
+      var d = document.createElement('div');
+      d.className = 'li ' + it.level;
+      d.textContent = it.text;
+      el.limits.appendChild(d);
+    });
+  }
+
+  function exportCfg() {
+    var payload = JSON.stringify({ app: 'traverse-calc', v: 1, norm: normState }, null, 2);
+    var blob = new Blob([payload], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '导线计算-规范配置.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function importCfg() {
+    var pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = '.json,application/json';
+    pick.onchange = function () {
+      var f = pick.files && pick.files[0];
+      if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () {
+        try {
+          var d = JSON.parse(String(fr.result));
+          var n = d && d.norm ? d.norm : d;
+          if (!n || !n.key || !C.NORMS[n.key]) { alert('这不是本程序的规范配置（缺少有效的 norm.key）'); return; }
+          normState = { key: n.key, scale: n.scale || '1:500', overrides: n.overrides || {} };
+          el.normSel.value = normState.key;
+          el.scaleSel.value = normState.scale;
+          renderNormEditor();
+          render();
+          save();
+        } catch (e) {
+          alert('读取失败：' + e.message);
+        }
+      };
+      fr.readAsText(f);
+    };
+    pick.click();
+  }
+
+  /* ---------- 数据存取 ---------- */
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({
+        x0: el.x0.value, y0: el.y0.value, a0: el.a0.value,
+        angMode: el.angMode.value,
+        angleType: el.angleType.value, distType: el.distType.value, vtype: el.vtype.value,
+        az: el.azMode.checked, show6: el.show6.checked,
+        mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
+        norm: normState,
+        rows: rows
+      }));
+    } catch (e) { /* file:// 下个别浏览器禁 localStorage，忽略 */ }
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return false;
+      var d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.rows)) return false;
+      el.x0.value = d.x0 != null ? d.x0 : el.x0.value;
+      el.y0.value = d.y0 != null ? d.y0 : el.y0.value;
+      el.a0.value = d.a0 != null ? d.a0 : el.a0.value;
+      if (d.angMode) el.angMode.value = d.angMode;
+      if (d.angleType) el.angleType.value = d.angleType;
+      if (d.distType) el.distType.value = d.distType;
+      if (d.vtype) el.vtype.value = d.vtype;
+      if (d.az != null) el.azMode.checked = !!d.az;
+      if (d.show6 != null) { el.show6.checked = !!d.show6; show6 = !!d.show6; }
+      if (d.mb != null) el.mb.value = d.mb;
+      if (d.ms != null) el.ms.value = d.ms;
+      if (d.m0 != null) el.m0.value = d.m0;
+      if (d.norm && d.norm.key && C.NORMS[d.norm.key]) {
+        normState = {
+          key: d.norm.key, scale: d.norm.scale || '1:500',
+          overrides: d.norm.overrides || {},
+          customs: Array.isArray(d.norm.customs) ? d.norm.customs : []
+        };
+      }
+      rows = d.rows.map(function (r) {
+        return { id: String(r.id == null ? '' : r.id), angle: r.angle || '', dist: r.dist || '', zenith: r.zenith || '' };
+      });
+      var mx = 0;
+      rows.forEach(function (r) {
+        var n = parseInt(r.id, 10);
+        if (isFinite(n) && n > mx) mx = n;
+      });
+      seq = mx + 1;
+      return rows.length > 0;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- 导入 CSV / TXT ---------- */
+
+  /* 解码：先按 UTF-8（去 BOM）严格解，失败退回 GBK——
+     中文 Windows 记事本默认存 GBK，直接用 UTF-8 读会整片乱码。 */
+  function decodeText(buf) {
+    var u8 = new Uint8Array(buf);
+    var start = 0;
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) start = 3;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(start));
+    } catch (e) {
+      try { return new TextDecoder('gbk').decode(u8); } catch (e2) {
+        return new TextDecoder('utf-8').decode(u8.subarray(start));
+      }
+    }
+  }
+
+  /* 解析：一行一站，取前两个"数"当角度和边长。
+     分隔符优先级 制表符 > 逗号 > 分号；
+     纯空格分隔时，最后一列当边长、前面拼回角度
+     （这样「210 58 24.9  63.5」这种度分秒带空格的写法也能读）。 */
+  function parseImportText(text) {
+    var out = [], skipped = 0;
+    var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i].trim();
+      if (!raw) continue;
+      if (/[\u4e00-\u9fa5A-Za-z]/.test(raw)) { skipped++; continue; }   /* 表头行 */
+
+      var cells = null;
+      if (raw.indexOf('\t') >= 0) cells = raw.split('\t');
+      else if (raw.indexOf(',') >= 0) cells = raw.split(',');
+      else if (raw.indexOf(';') >= 0) cells = raw.split(';');
+
+      var ang, dist;
+      if (cells) {
+        cells = cells.map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
+        if (cells.length < 2) { skipped++; continue; }
+        /* 取【最后两列】而不是前两列：
+           常见格式「序号,角度,边长」或「角度,边长」两种都能对上；
+           取前两列会把序号当角度。 */
+        dist = cells[cells.length - 1];
+        ang = cells[cells.length - 2];
+      } else {
+        var parts = raw.split(/\s+/);
+        if (parts.length < 2) { skipped++; continue; }
+        dist = parts[parts.length - 1];
+        ang = parts.slice(0, parts.length - 1).join(' ');
+      }
+      out.push({ angle: ang, dist: dist });
+    }
+    return { rows: out, skipped: skipped };
+  }
+
+  /* 从读出来的二维数组里认出「角度列 / 边长列」。
+     ① 先找表头行（含「角/方位」且含「边/距离/长度」）→ 按表头定位
+     ② 找不表头就退回 CSV 那套：取每行最后两个数 */
+  function mapImportRows(rows2d) {
+    var headerIdx = -1, angCol = -1, distCol = -1;
+    for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
+      var row = rows2d[r] || [];
+      var a = -1, d = -1;
+      for (var c = 0; c < row.length; c++) {
+        var t = String(row[c] || '').trim();
+        if (!t) continue;
+        if (a < 0 && /角|方位|转角/.test(t)) a = c;
+        if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) d = c;
+      }
+      if (a >= 0 && d >= 0) { headerIdx = r; angCol = a; distCol = d; break; }
+    }
+
+    var out = [], start = (headerIdx >= 0) ? headerIdx + 1 : 0;
+    for (var i = start; i < rows2d.length; i++) {
+      var row2 = rows2d[i] || [];
+      var cells = row2.map(function (v) { return String(v == null ? '' : v).trim(); })
+                      .filter(function (s) { return s !== ''; });
+      if (!cells.length) continue;
+      /* 合计 / 总计 / 小计行不是观测数据 */
+      if (/^(合\s*计|总\s*计|小\s*计)/.test(String(row2[0] == null ? '' : row2[0]).trim())) continue;
+      var ang, dist;
+      if (headerIdx >= 0 && angCol >= 0 && distCol >= 0) {
+        ang = String(row2[angCol] == null ? '' : row2[angCol]).trim();
+        dist = String(row2[distCol] == null ? '' : row2[distCol]).trim();
+        if (!ang && !dist) continue;
+      } else {
+        if (cells.length < 2) continue;
+        dist = cells[cells.length - 1];
+        ang = cells[cells.length - 2];
+      }
+      out.push({ angle: ang, dist: dist });
+    }
+    return { rows: out, headerIdx: headerIdx };
+  }
+
+  function applyImportedRows(list, note) {
+    if (!list.length) {
+      setMsg('warn', '没有解析出数据行——每行至少要有「角度」和「边长」两个数');
+      return;
+    }
+    if (rows.length && !confirm('导入会覆盖当前的 ' + rows.length + ' 行数据，继续吗？')) return;
+    rows = list.map(function (r, i) {
+      return { id: String(i + 1), angle: r.angle, dist: r.dist, zenith: '' };
+    });
+    seq = rows.length + 1;
+    renderObs();
+    render();
+    save();
+    setMsg('ok', '已导入 ' + rows.length + ' 行' + (note || ''));
+  }
+
+  function doImportXlsx(file) {
+    file.arrayBuffer().then(function (buf) {
+      return readXlsx(buf);
+    }).then(function (rows2d) {
+      if (!rows2d || !rows2d.length) {
+        setMsg('warn', '这个 Excel 里没有读到数据（工作表是空的？）');
+        return;
+      }
+      var mapped = mapImportRows(rows2d);
+      applyImportedRows(mapped.rows, mapped.headerIdx >= 0 ? '（按表头认出角度列和边长列）' : '（未找到表头，按每行最后两列）');
+    }).catch(function (e) {
+      setMsg('err', '读取 Excel 失败：' + (e && e.message ? e.message : e));
+    });
+  }
+
+
+  /* 读工程文件：还原输入 → 重算 → 与快照比对 */
+  function importProjectText(text, fileName) {
+    var obj;
+    try { obj = JSON.parse(text); } catch (e) {
+      setMsg('err', '不是有效的 JSON，请确认这是本程序保存的工程文件');
+      return;
+    }
+    if (!obj || obj.format !== 'traverse-project') {
+      setMsg('err', '这不是支导线工程文件（缺少 format: traverse-project 标记）');
+      return;
+    }
+    if (obj.version !== 1) {
+      setMsg('err', '工程文件版本是 ' + obj.version + '，本程序只认 version 1');
+      return;
+    }
+    var inp = obj.input || {};
+    if (!Array.isArray(inp.rows)) {
+      setMsg('err', '工程文件里没有观测数据（input.rows）');
+      return;
+    }
+    if (rows.length && !confirm('打开工程会覆盖当前的 ' + rows.length + ' 行数据，继续吗？')) return;
+
+    if (inp.x0 != null) el.x0.value = inp.x0;
+    if (inp.y0 != null) el.y0.value = inp.y0;
+    if (inp.a0 != null) el.a0.value = inp.a0;
+    if (inp.angMode) el.angMode.value = inp.angMode;
+    if (inp.angleType) el.angleType.value = inp.angleType;
+    if (inp.distType) el.distType.value = inp.distType;
+    if (inp.vtype) el.vtype.value = inp.vtype;
+    if (inp.az != null) el.azMode.checked = !!inp.az;
+    if (inp.show6 != null) { el.show6.checked = !!inp.show6; show6 = !!inp.show6; }
+    if (inp.mb != null) el.mb.value = inp.mb;
+    if (inp.ms != null) el.ms.value = inp.ms;
+    if (inp.m0 != null) el.m0.value = inp.m0;
+    if (inp.norm && C.NORMS[inp.norm.key]) {
+      normState = {
+        key: inp.norm.key, scale: inp.norm.scale || '1:500',
+        overrides: inp.norm.overrides || {},
+        customs: Array.isArray(inp.norm.customs) ? inp.norm.customs : []
+      };
+      el.normSel.value = normState.key;
+      el.scaleSel.value = normState.scale;
+    }
+    rows = inp.rows.map(function (r) {
+      return {
+        id: String(r.id == null ? '' : r.id),
+        angle: r.angle || '', dist: r.dist || '', zenith: r.zenith || ''
+      };
+    });
+    var mx = 0;
+    rows.forEach(function (r) {
+      var n = parseInt(r.id, 10);
+      if (isFinite(n) && n > mx) mx = n;
+    });
+    seq = mx + 1;
+
+    syncAngleMode();
+    renderNormEditor();
+    renderCustomList();
+    renderObs();
+    render();
+    save();
+
+    /* 与快照比对 */
+    var s = obj.result;
+    if (!s || !lastRes) {
+      setMsg('ok', '已载入工程 ' + (fileName || '') + '（文件里没有结果快照，未做核对）');
+      return;
+    }
+    var dX = Math.abs(lastRes.endX - s.endX);
+    var dY = Math.abs(lastRes.endY - s.endY);
+    var dL = Math.abs(lastRes.totalDist - s.totalDist);
+    var tol = 1e-6;   /* 6 位小数，比 1 μm 严 */
+    if (dX > tol || dY > tol || dL > tol) {
+      setMsg('warn',
+        '已载入，但结果与文件里记录的不一致：' +
+        'ΔX 差 ' + (dX * 1000).toFixed(3) + ' mm、' +
+        'ΔY 差 ' + (dY * 1000).toFixed(3) + ' mm、' +
+        '总长差 ' + (dL * 1000).toFixed(3) + ' mm' +
+        '（可能程序有改动，请核对）');
+    } else {
+      setMsg('ok', '已载入工程，重算结果与文件记录完全一致（' + s.pointCount + ' 点，总长 ' +
+        lastRes.totalDist.toFixed(3) + ' m）');
+    }
+  }
+
+  function doImport(file) {
+    var isProject = /\.json$/i.test(file.name || '') || /application\/json/i.test(file.type || '');
+    if (isProject) {
+      var pr = new FileReader();
+      pr.onload = function () {
+        try { importProjectText(String(pr.result || ''), file.name); }
+        catch (e) { setMsg('err', '读取工程文件失败：' + (e && e.message ? e.message : e)); }
+      };
+      pr.readAsText(file, 'utf-8');
+      return;
+    }
+    var isXlsx = /\.xlsx$/i.test(file.name || '') ||
+                 /spreadsheetml/i.test(file.type || '');
+    if (isXlsx) { doImportXlsx(file); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var parsed;
+      try { parsed = parseImportText(decodeText(reader.result)); } catch (e) {
+        setMsg('err', '读取失败：' + (e && e.message ? e.message : e));
+        return;
+      }
+      if (!parsed.rows.length) {
+        setMsg('warn', '没有解析出数据行——每行至少要有「角度」和「边长」两个数');
+        return;
+      }
+      if (rows.length && !confirm('导入会覆盖当前的 ' + rows.length + ' 行数据，继续吗？')) return;
+      rows = parsed.rows.map(function (r, i) {
+        return { id: String(i + 1), angle: r.angle, dist: r.dist, zenith: '' };
+      });
+      seq = rows.length + 1;
+      renderObs();
+      render();
+      save();
+      setMsg('ok', '已导入 ' + rows.length + ' 行' + (parsed.skipped ? '（跳过 ' + parsed.skipped + ' 行表头或无效行）' : ''));
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+
+  /* ---------- 工程文件（.json）：保存全部输入 + 结果快照 ---------- */
+
+  /* 为什么要带结果快照：
+     以后重新打开时，程序会用同样的输入再算一遍，
+     然后和快照比对 —— 对不上就说明「程序改过」或「文件被改过」，能立刻发现。 */
+  function buildProjectObject() {
+    var mode = el.angMode.value;
+    var a0deg = C.parseAngle(el.a0.value, mode).deg;
+    var snap = null;
+    if (lastRes) {
+      var pts = [];
+      lastRes.rows.forEach(function (o) {
+        if (o.bad || o.pending) return;
+        pts.push({ id: o.id, x: o.x, y: o.y, alpha: o.alpha, dist: o.dist });
+      });
+      if (pts.length) {
+        snap = {
+          endX: lastRes.endX, endY: lastRes.endY, totalDist: lastRes.totalDist,
+          pointCount: pts.length, points: pts
+        };
+      }
+    }
+    return {
+      format: 'traverse-project',
+      version: 1,
+      generator: '支导线计算器',
+      savedAt: new Date().toISOString(),
+      note: '',
+      input: {
+        x0: el.x0.value, y0: el.y0.value, a0: el.a0.value,
+        angMode: el.angMode.value,
+        angleType: el.angleType.value,
+        distType: el.distType.value,
+        vtype: el.vtype.value,
+        az: el.azMode.checked,
+        show6: el.show6.checked,
+        mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
+        norm: normState,
+        rows: rows
+      },
+      result: snap,
+      resultBasis: (document.getElementById('basis').textContent || '').trim()
+    };
+  }
+
+  function exportProject() {
+    var obj = buildProjectObject();
+    if (!obj.input.rows || !obj.input.rows.length) {
+      if (!confirm('当前没有观测数据，仍要保存这份工程文件吗？')) return;
+    }
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var name = '支导线工程-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+    var text = JSON.stringify(obj, null, 2);
+    var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setMsg('ok', '已保存工程文件 ' + name + (obj.result ? '（含结果快照，可用于核对）' : '（无结果快照）'));
+  }
+
+  function schedule() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { render(); save(); }, 220);
+  }
+
+  /* ---------- 事件 ---------- */
+  function onRowInput(e) {
+    var inp = e.target;
+    if (!inp || inp.tagName !== 'INPUT') return;
+    var tr = inp.closest('tr');
+    if (!tr) return;
+    var i = Number(tr.getAttribute('data-i'));
+    if (isNaN(i) || !rows[i]) return;
+    rows[i][inp.getAttribute('data-f')] = inp.value;
+    schedule();
+  }
+
+  function onRowClick(e) {
+    var btn = e.target.closest('button[data-act="del"]');
+    if (!btn) return;
+    var tr = btn.closest('tr');
+    if (!tr) return;
+    var i = Number(tr.getAttribute('data-i'));
+    rows.splice(i, 1);
+    if (!rows.length) rows.push(newRow());
+    renderObs();
+    render();
+    save();
+  }
+
+  function addRow() {
+    rows.push(newRow());
+    renderObs(rows.length - 1);
+    render();
+    save();
+  }
+
+  /* 十进制度 → 度分秒【空格分隔】写回输入框（秒保留 0.1″）。
+     用空格而不是连写：连写 90.4536 看不出"45 是分、36 是秒"，空格一眼就懂。 */
+  function toDmsText(deg) {
+    var d = C.norm360(deg);
+    var total = Math.round(d * 36000) / 10;
+    var dd = Math.floor(total / 3600) % 360;
+    var mm = Math.floor((total % 3600) / 60);
+    var ss = Math.round((total - dd * 3600 - mm * 60) * 10) / 10;
+    if (ss >= 60) { ss -= 60; mm++; }
+    if (mm >= 60) { mm -= 60; dd = (dd + 1) % 360; }
+    var ssStr = (ss < 10 ? '0' : '') + (ss % 1 === 0 ? String(ss) : ss.toFixed(1));
+    return dd + ' ' + (mm < 10 ? '0' + mm : mm) + ' ' + ssStr;
+  }
+
+  function calcAz() {
+    var bxp = num($('bx').value);
+    var byp = num($('by').value);
+    if (!isFinite(bxp) || !isFinite(byp)) { setMsg('err', '后视点坐标要填两个数字'); return; }
+    var x0 = num(el.x0.value), y0 = num(el.y0.value);
+    if (!isFinite(x0) || !isFinite(y0)) { setMsg('err', '起始点坐标要先填好'); return; }
+    var dx = bxp - x0, dy = byp - y0;
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) { setMsg('err', '后视点和起始点重合了，反算不出方位角'); return; }
+    var a = C.norm360(Math.atan2(dy, dx) * C.R2D);
+    el.a0.value = el.angMode.value === 'dec' ? a.toFixed(4) : toDmsText(a);
+    schedule();
+    setMsg('ok', '反算得到 α = ' + C.fmtDMS(a) + '，已填入');
+  }
+
+  function loadDemo() {
+    var hasData = rows.some(function (r) {
+      return String(r.angle).trim() || String(r.dist).trim();
+    });
+    if (hasData && !confirm('载入算例会覆盖当前的观测数据，继续？')) return;
+    el.x0.value = '1000.000'; el.y0.value = '2000.000'; el.a0.value = '90.0000';
+    el.angMode.value = 'dms';
+    el.angleType.value = 'left';
+    el.distType.value = 'horiz';
+    el.vtype.value = 'vangle';
+    seq = 3;
+    rows = [
+      { id: '1', angle: '270.0000', dist: '100', zenith: '' },
+      { id: '2', angle: '180.0000', dist: '50', zenith: '' }
+    ];
+    renderObs();
+    render();
+    save();
+  }
+
+  function clearAll() {
+    if (!confirm('清空所有输入？')) return;
+    el.x0.value = '1000.000'; el.y0.value = '2000.000'; el.a0.value = '90.0000';
+    seq = 1;
+    rows = [newRow(), newRow(), newRow()];
+    renderObs();
+    render();
+    save();
+  }
+
+  function resultTSV() {
+    var lines = [];
+    lines.push(['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)'].join('\t'));
+    if (lastRes) {
+      lines.push(['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))].join('\t'));
+      lastRes.rows.forEach(function (o) {
+        if (o.bad) { lines.push([o.id, '数据有误'].join('\t')); return; }
+        lines.push([o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)].join('\t'));
+      });
+    }
+    return lines.join('\r\n');
+  }
+
+  function copyResult() {
+    if (!lastRes) { setMsg('warn', '还没有结果可复制'); return; }
+    var text = resultTSV();
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (ok) setMsg('ok', '结果已复制，可直接粘贴到 Excel');
+    else setMsg('warn', '浏览器不允许自动复制，请手动选中结果表格');
+  }
+
+  function exportCsv() {
+    if (!lastRes) { setMsg('warn', '还没有结果可导出'); return; }
+    var d = new Date();
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var name = '支导线结果-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
+      + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+    var csv = '\ufeff' + resultTSV().replace(/\t/g, ',');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 600);
+    setMsg('ok', '已导出 ' + name);
+  }
+
+  el.obsBody.addEventListener('input', onRowInput);
+  el.obsBody.addEventListener('click', onRowClick);
+  $('addRow').addEventListener('click', addRow);
+  $('loadDemo').addEventListener('click', loadDemo);
+  $('clearAll').addEventListener('click', clearAll);
+  $('copyRes').addEventListener('click', copyResult);
+  $('exportXlsx').addEventListener('click', exportXlsx);
+  $('exportCsv').addEventListener('click', exportCsv);
+  el.saveProject.addEventListener('click', exportProject);
+  el.importBtn.addEventListener('click', function () { el.importFile.click(); });
+  el.importFile.addEventListener('change', function () {
+    var f = el.importFile.files && el.importFile.files[0];
+    if (f) doImport(f);
+    el.importFile.value = '';   /* 允许连续选同一个文件 */
+  });
+  $('printPage').addEventListener('click', function () { window.print(); });
+  $('calcAz').addEventListener('click', calcAz);
+
+  [el.x0, el.y0, el.a0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.m0]
+    .forEach(function (node) {
+      node.addEventListener('input', schedule);
+      node.addEventListener('change', function () {
+        if (node === el.distType || node === el.vtype) renderObs();
+        if (node === el.angMode) {
+          /* 只改占位符提示，不重建表格（重建会丢焦点） */
+          var ins = el.obsBody.querySelectorAll('input[data-f="angle"]');
+          for (var q = 0; q < ins.length; q++) ins[q].placeholder = anglePh();
+        }
+        schedule();
+      });
+    });
+
+  /* ---------- 启动 ---------- */
+  el.normSel.innerHTML = C.NORM_KEYS.map(function (k) {
+    return '<option value="' + k + '">' + esc(C.NORMS[k].name) + '</option>';
+  }).join('');
+  el.normSel.addEventListener('change', function () {
+    normState.key = el.normSel.value;
+    normState.overrides = {};
+    renderNormEditor(); render(); save();
+  });
+  el.scaleSel.addEventListener('change', function () {
+    normState.scale = el.scaleSel.value;
+    renderNormEditor(); render(); save();
+  });
+  el.normReset.addEventListener('click', function () {
+    normState.overrides = {};
+    renderNormEditor(); render(); save();
+  });
+  el.cfgExport.addEventListener('click', exportCfg);
+  el.cfgImport.addEventListener('click', importCfg);
+
+  /* ---- 每行填的是转角还是方位角 ---- */
+  function syncAngleMode() {
+    var on = el.azMode.checked;
+    el.thAngle.textContent = on ? '方位角' : '转折角';
+    el.angleType.disabled = on;
+    el.angleType.title = on ? '填方位角时用不到左角/右角' : '';
+  }
+  el.azMode.addEventListener('change', function () {
+    syncAngleMode();
+    render();
+    save();
+  });
+  syncAngleMode();
+
+  /* 坐标显示位数：3 位（规范取位，四舍六入五看前）／6 位（原始） */
+  el.show6.addEventListener('change', function () {
+    show6 = el.show6.checked;
+    render();
+    save();
+  });
+
+  /* ---- 自定限值项 ---- */
+  el.cstMetric.innerHTML = C.METRICS.map(function (m) {
+    return '<option value="' + m.k + '">' + esc(m.label) + (m.unit ? '（' + m.unit + '）' : '') + '</option>';
+  }).join('');
+
+  el.cstAdd.addEventListener('click', function () {
+    el.cstForm.hidden = false;
+    el.cstName.focus();
+  });
+  el.cstCancel.addEventListener('click', function () {
+    el.cstForm.hidden = true;
+    el.cstName.value = ''; el.cstLimit.value = '';
+  });
+  el.cstMetric.addEventListener('change', function () {
+    var m = null;
+    for (var i = 0; i < C.METRICS.length; i++) if (C.METRICS[i].k === el.cstMetric.value) m = C.METRICS[i];
+    if (m && !String(el.cstUnit.value).trim()) el.cstUnit.value = m.unit || '';
+  });
+  el.cstSave.addEventListener('click', function () {
+    var limit = String(el.cstLimit.value).trim();
+    if (!limit) { alert('阈值要填一个数字'); return; }
+    var metric = el.cstMetric.value;
+    var name = String(el.cstName.value).trim();
+    normState.customs.push({
+      name: name || (metricLabel(metric) + ' 自定限值'),
+      metric: metric,
+      cmp: el.cstCmp.value,
+      limit: limit,
+      unit: String(el.cstUnit.value).trim()
+    });
+    el.cstName.value = ''; el.cstLimit.value = '';
+    el.cstForm.hidden = true;
+    renderCustomList();
+    render();
+    save();
+  });
+
+  var restored = load();
+  if (!restored || !rows.length) {
+    rows = [newRow(), newRow(), newRow()];
+  }
+  /* load() 会把 azMode / show6 的勾选状态恢复出来，
+     但 syncAngleMode() 早在 load 之前跑过了（那时还是默认值），
+     表头会停在「转折角」而实际按方位角算 —— 这里补一次同步。 */
+  syncAngleMode();
+  el.normSel.value = normState.key;
+  el.scaleSel.value = normState.scale;
+  renderNormEditor();
+  renderCustomList();
+  renderObs();
+  render();
+
+  /* ==================== 导出 .xlsx（小咪供稿，2026-12-01） ====================
+     纯原生 JS、零依赖。.xlsx 就是 ZIP + OOXML，用 STORE(0) 不压缩即可，
+     不需要手写 Deflate。以下三段：ZIP 打包 / OOXML 生成 / 下载触发。 */
+
+  const _XLSX_TEXT_ENCODER = new TextEncoder();
+  const _XLSX_CRC32_TABLE = (function () {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) { c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); }
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+  function _xlsxCrc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) { c = _XLSX_CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function _xlsxUtf8Bytes(str) { return _XLSX_TEXT_ENCODER.encode(str); }
+  function _xlsxGetDosDateTime(date) {
+    const d = date || new Date();
+    const year = Math.max(1980, d.getFullYear());
+    const dosTime = ((d.getHours() & 0x1F) << 11) | ((d.getMinutes() & 0x3F) << 5) | ((d.getSeconds() >> 1) & 0x1F);
+    const dosDate = (((year - 1980) & 0x7F) << 9) | (((d.getMonth() + 1) & 0x0F) << 5) | (d.getDate() & 0x1F);
+    return { dosTime, dosDate };
+  }
+  function _xlsxBuildZip(files) {
+    const { dosTime, dosDate } = _xlsxGetDosDateTime(new Date());
+    const entries = [];
+    let offset = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const nameBytes = _xlsxUtf8Bytes(f.name);
+      const data = f.data;
+      const crc = _xlsxCrc32(data);
+      const size = data.length;
+      entries.push({ nameBytes, data, crc, size, localOffset: offset });
+      offset += 30 + nameBytes.length + size;
+    }
+    const centralDirOffset = offset;
+    let centralDirSize = 0;
+    for (let i = 0; i < entries.length; i++) { centralDirSize += 46 + entries[i].nameBytes.length; }
+    const totalSize = centralDirOffset + centralDirSize + 22;
+    const out = new Uint8Array(totalSize);
+    const view = new DataView(out.buffer);
+    let pos = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      view.setUint32(pos, 0x04034b50, true); pos += 4;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, dosTime, true); pos += 2;
+      view.setUint16(pos, dosDate, true); pos += 2;
+      view.setUint32(pos, e.crc, true); pos += 4;
+      view.setUint32(pos, e.size, true); pos += 4;
+      view.setUint32(pos, e.size, true); pos += 4;
+      view.setUint16(pos, e.nameBytes.length, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      out.set(e.nameBytes, pos); pos += e.nameBytes.length;
+      out.set(e.data, pos); pos += e.size;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      view.setUint32(pos, 0x02014b50, true); pos += 4;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 20, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, dosTime, true); pos += 2;
+      view.setUint16(pos, dosDate, true); pos += 2;
+      view.setUint32(pos, e.crc, true); pos += 4;
+      view.setUint32(pos, e.size, true); pos += 4;
+      view.setUint32(pos, e.size, true); pos += 4;
+      view.setUint16(pos, e.nameBytes.length, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint16(pos, 0, true); pos += 2;
+      view.setUint32(pos, 0, true); pos += 4;
+      view.setUint32(pos, e.localOffset, true); pos += 4;
+      out.set(e.nameBytes, pos); pos += e.nameBytes.length;
+    }
+    view.setUint32(pos, 0x06054b50, true); pos += 4;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, entries.length, true); pos += 2;
+    view.setUint16(pos, entries.length, true); pos += 2;
+    view.setUint32(pos, centralDirSize, true); pos += 4;
+    view.setUint32(pos, centralDirOffset, true); pos += 4;
+    view.setUint16(pos, 0, true); pos += 2;
+    return out;
+  }
+
+  function _xlsxEscapeXml(str) {
+    return String(str)
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  }
+  function _xlsxSanitizeSheetName(name) {
+    const cleaned = String(name || '支导线计算成果表').replace(/[\\/?*[\]:]/g, '').trim().slice(0, 31);
+    return cleaned || 'Sheet1';
+  }
+  function _xlsxColToLetter(colIdx) {
+    let n = colIdx + 1; let s = '';
+    while (n > 0) { const rem = (n - 1) % 26; s = String.fromCharCode(65 + rem) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  function _xlsxNormalizeNumericString(str) {
+    const trimmed = str.trim();
+    if (!trimmed) return null;
+    if (!/^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?$|^[+-]?\.\d+$/.test(trimmed)) return null;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return null;
+    let normalized = trimmed.startsWith('+') ? trimmed.slice(1) : trimmed;
+    if (normalized.startsWith('.')) normalized = '0' + normalized;
+    if (normalized.startsWith('-.')) normalized = '-0' + normalized.slice(1);
+    return normalized;
+  }
+  function _xlsxDisplayWidth(str) {
+    const s = String(str); let w = 0;
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code <= 0x7F || code === 0x00B0 || code === 0x2032 || code === 0x2033) w += 1.1; else w += 2.1;
+    }
+    return w;
+  }
+  function _xlsxBuildStylesXml() {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0000"/></numFmts>' +
+        '<fonts count="4">' +
+          '<font><sz val="11"/><name val="Microsoft YaHei"/></font>' +
+          '<font><b/><sz val="14"/><name val="Microsoft YaHei"/></font>' +
+          '<font><sz val="10"/><color rgb="FF333333"/><name val="Microsoft YaHei"/></font>' +
+          '<font><b/><sz val="11"/><name val="Microsoft YaHei"/></font>' +
+        '</fonts>' +
+        '<fills count="4">' +
+          '<fill><patternFill patternType="none"/></fill>' +
+          '<fill><patternFill patternType="gray125"/></fill>' +
+          '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF5"/><bgColor indexed="64"/></patternFill></fill>' +
+          '<fill><patternFill patternType="solid"><fgColor rgb="FFF5F7FA"/><bgColor indexed="64"/></patternFill></fill>' +
+        '</fills>' +
+        '<borders count="3">' +
+          '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+          '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>' +
+          '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FF595959"/></top><bottom style="thin"><color rgb="FF595959"/></bottom><diagonal/></border>' +
+        '</borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="9">' +
+          '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+          '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+          '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+          '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+          '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+          '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+          '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+          '<xf numFmtId="0" fontId="3" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+          '<xf numFmtId="164" fontId="3" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+        '</cellXfs>' +
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      '</styleSheet>';
+  }
+  function buildXlsx(rows2D, options) {
+    const opts = options || {};
+    const sheetName = _xlsxSanitizeSheetName(opts.sheetName || '支导线计算成果表');
+    const headerRowIndex = typeof opts.headerRowIndex === 'number' ? opts.headerRowIndex : 4;
+    const textColSet = new Set(Array.isArray(opts.textColIndices) ? opts.textColIndices : [0, 1]);
+    const rows = Array.isArray(rows2D) ? rows2D : [];
+    const rowCount = rows.length;
+    let maxCols = 1;
+    for (let r = 0; r < rowCount; r++) { if (Array.isArray(rows[r]) && rows[r].length > maxCols) maxCols = rows[r].length; }
+    let totalRowIndex = -1;
+    for (let r = rowCount - 1; r > headerRowIndex; r--) {
+      const row = Array.isArray(rows[r]) ? rows[r] : [];
+      const hasContent = row.some(v => v !== null && v !== undefined && String(v).trim() !== '');
+      if (hasContent) { if (String(row[0] === null || row[0] === undefined ? '' : row[0]).trim() === '合计') totalRowIndex = r; break; }
+    }
+    const ssMap = new Map(); const ssList = []; let ssTotalCount = 0;
+    function addSharedString(text) {
+      ssTotalCount++;
+      const s = String(text);
+      if (ssMap.has(s)) return ssMap.get(s);
+      const idx = ssList.length; ssList.push(s); ssMap.set(s, idx); return idx;
+    }
+    const colWidths = new Array(maxCols);
+    for (let c = 0; c < maxCols; c++) { colWidths[c] = c === 0 ? 10 : (c === 1 ? 16 : 14); }
+    const merges = []; const rowXmlList = [];
+    for (let r = 0; r < rowCount; r++) {
+      const row = Array.isArray(rows[r]) ? rows[r] : [];
+      const rowNum = r + 1;
+      const isTitleRow = (r === 0 && headerRowIndex > 0);
+      const isInfoRow = (r > 0 && r < headerRowIndex);
+      const isHeaderRow = (r === headerRowIndex);
+      const isTotalRow = (r === totalRowIndex);
+      if (isTitleRow || isInfoRow) {
+        const nonEmptyCols = [];
+        for (let c = 0; c < row.length; c++) { const v = row[c]; if (v !== null && v !== undefined && String(v) !== '') nonEmptyCols.push(c); }
+        if (nonEmptyCols.length === 0) { rowXmlList.push('<row r="' + rowNum + '" ht="10" customHeight="1"/>'); continue; }
+        const ht = isTitleRow ? 28 : 18; const styleIdx = isTitleRow ? 1 : 2;
+        if (nonEmptyCols.length === 1 && nonEmptyCols[0] === 0 && maxCols > 1) {
+          const ssIdx = addSharedString(row[0]);
+          merges.push('A' + rowNum + ':' + _xlsxColToLetter(maxCols - 1) + rowNum);
+          rowXmlList.push('<row r="' + rowNum + '" ht="' + ht + '" customHeight="1"><c r="A' + rowNum + '" t="s" s="' + styleIdx + '"><v>' + ssIdx + '</v></c></row>');
+        } else {
+          const cells = [];
+          for (let c = 0; c < row.length; c++) {
+            const v = row[c]; if (v === null || v === undefined || v === '') continue;
+            const ref = _xlsxColToLetter(c) + rowNum; const ssIdx = addSharedString(v);
+            cells.push('<c r="' + ref + '" t="s" s="' + styleIdx + '"><v>' + ssIdx + '</v></c>');
+          }
+          rowXmlList.push('<row r="' + rowNum + '" ht="' + ht + '" customHeight="1">' + cells.join('') + '</row>');
+        }
+        continue;
+      }
+      const ht = isHeaderRow ? 24 : 20; const cells = [];
+      for (let c = 0; c < maxCols; c++) {
+        const ref = _xlsxColToLetter(c) + rowNum;
+        const raw = c < row.length ? row[c] : null;
+        if (raw === null || raw === undefined || raw === '') {
+          const emptyStyle = isHeaderRow ? 3 : (isTotalRow ? 7 : 4);
+          cells.push('<c r="' + ref + '" s="' + emptyStyle + '"/>'); continue;
+        }
+        if (isHeaderRow) {
+          const ssIdx = addSharedString(raw);
+          colWidths[c] = Math.max(colWidths[c], _xlsxDisplayWidth(raw) + 4);
+          cells.push('<c r="' + ref + '" t="s" s="3"><v>' + ssIdx + '</v></c>'); continue;
+        }
+        if (textColSet.has(c)) {
+          if (typeof raw === 'number' && Number.isFinite(raw) && c === 0) {
+            const s = String(raw);
+            colWidths[c] = Math.max(colWidths[c], _xlsxDisplayWidth(s) + 4);
+            cells.push('<c r="' + ref + '" s="' + (isTotalRow ? 7 : 6) + '"><v>' + s + '</v></c>');
+          } else {
+            const ssIdx = addSharedString(raw);
+            colWidths[c] = Math.max(colWidths[c], _xlsxDisplayWidth(raw) + 4);
+            cells.push('<c r="' + ref + '" t="s" s="' + (isTotalRow ? 7 : 4) + '"><v>' + ssIdx + '</v></c>');
+          }
+          continue;
+        }
+        const numStyle = isTotalRow ? 8 : 5;
+        if (typeof raw === 'number' && Number.isFinite(raw)) {
+          const rawStr = String(raw);
+          const estLen = Math.max(rawStr.length, raw.toFixed(4).length);
+          colWidths[c] = Math.max(colWidths[c], estLen * 1.1 + 4);
+          cells.push('<c r="' + ref + '" s="' + numStyle + '"><v>' + rawStr + '</v></c>');
+        } else if (typeof raw === 'string') {
+          const numStr = _xlsxNormalizeNumericString(raw);
+          if (numStr !== null) {
+            colWidths[c] = Math.max(colWidths[c], numStr.length * 1.1 + 4);
+            cells.push('<c r="' + ref + '" s="' + numStyle + '"><v>' + numStr + '</v></c>');
+          } else {
+            const ssIdx = addSharedString(raw);
+            colWidths[c] = Math.max(colWidths[c], _xlsxDisplayWidth(raw) + 4);
+            cells.push('<c r="' + ref + '" t="s" s="' + (isTotalRow ? 7 : 4) + '"><v>' + ssIdx + '</v></c>');
+          }
+        } else {
+          const ssIdx = addSharedString(raw);
+          colWidths[c] = Math.max(colWidths[c], _xlsxDisplayWidth(raw) + 4);
+          cells.push('<c r="' + ref + '" t="s" s="' + (isTotalRow ? 7 : 4) + '"><v>' + ssIdx + '</v></c>');
+        }
+      }
+      rowXmlList.push('<row r="' + rowNum + '" ht="' + ht + '" customHeight="1">' + cells.join('') + '</row>');
+    }
+    let colsXml = '';
+    if (rowCount > 0) {
+      const colItems = [];
+      for (let c = 0; c < maxCols; c++) {
+        const w = Math.min(32, Math.ceil(colWidths[c]));
+        colItems.push('<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>');
+      }
+      colsXml = '<cols>' + colItems.join('') + '</cols>';
+    }
+    let mergeXml = '';
+    if (merges.length > 0) {
+      mergeXml = '<mergeCells count="' + merges.length + '">' + merges.map(ref => '<mergeCell ref="' + ref + '"/>').join('') + '</mergeCells>';
+    }
+    const dimRef = rowCount > 0 ? ('A1:' + _xlsxColToLetter(maxCols - 1) + rowCount) : 'A1';
+    const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<dimension ref="' + dimRef + '"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>' +
+        '<sheetFormatPr defaultRowHeight="20"/>' + colsXml +
+        '<sheetData>' + rowXmlList.join('') + '</sheetData>' + mergeXml + '</worksheet>';
+    const sharedStringsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + ssTotalCount + '" uniqueCount="' + ssList.length + '">' +
+        ssList.map(s => '<si><t xml:space="preserve">' + _xlsxEscapeXml(s) + '</t></si>').join('') + '</sst>';
+    const workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="' + _xlsxEscapeXml(sheetName) + '" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const workbookRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' +
+      '</Relationships>';
+    const rootRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>';
+    const contentTypesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+      '</Types>';
+    return _xlsxBuildZip([
+      { name: '[Content_Types].xml',        data: _xlsxUtf8Bytes(contentTypesXml) },
+      { name: '_rels/.rels',                data: _xlsxUtf8Bytes(rootRelsXml) },
+      { name: 'xl/workbook.xml',            data: _xlsxUtf8Bytes(workbookXml) },
+      { name: 'xl/_rels/workbook.xml.rels', data: _xlsxUtf8Bytes(workbookRelsXml) },
+      { name: 'xl/styles.xml',              data: _xlsxUtf8Bytes(_xlsxBuildStylesXml()) },
+      { name: 'xl/sharedStrings.xml',       data: _xlsxUtf8Bytes(sharedStringsXml) },
+      { name: 'xl/worksheets/sheet1.xml',   data: _xlsxUtf8Bytes(sheetXml) }
+    ]);
+  }
+
+
+  /* ==================== 读 .xlsx（小咪供稿二） ====================
+     同样纯原生：ZIP 中央目录 + DecompressionStream('deflate-raw') + DOMParser。 */
+
+  const _XLSX_READ_DECODER = new TextDecoder('utf-8');
+  function _xlsxReadNormalizePath(path) {
+    return String(path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  }
+  function _xlsxReadResolvePath(baseDir, target) {
+    const cleanTarget = String(target || '').replace(/\\/g, '/');
+    const combined = cleanTarget.startsWith('/')
+      ? cleanTarget.slice(1)
+      : ((baseDir ? baseDir.replace(/\/+$/, '') + '/' : '') + cleanTarget);
+    const parts = combined.split('/');
+    const stack = [];
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (!p || p === '.') continue;
+      if (p === '..') { stack.pop(); } else { stack.push(p); }
+    }
+    return stack.join('/');
+  }
+  function _xlsxReadDirOf(path) {
+    const idx = path.lastIndexOf('/');
+    return idx >= 0 ? path.slice(0, idx + 1) : '';
+  }
+  function _xlsxReadRelsPathFor(partPath) {
+    if (!partPath) return '_rels/.rels';
+    const idx = partPath.lastIndexOf('/');
+    if (idx < 0) return '_rels/' + partPath + '.rels';
+    return partPath.slice(0, idx + 1) + '_rels/' + partPath.slice(idx + 1) + '.rels';
+  }
+  async function _xlsxReadInflateRaw(compressed) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('当前浏览器不支持 DecompressionStream，请使用 Chrome 80+ 或 Edge 79+');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    const reader = ds.readable.getReader();
+    const writePromise = (async function () {
+      await writer.write(compressed);
+      await writer.close();
+    })();
+    const chunks = [];
+    let totalLen = 0;
+    try {
+      while (true) {
+        const step = await reader.read();
+        if (step.done) break;
+        chunks.push(step.value);
+        totalLen += step.value.byteLength;
+      }
+      await writePromise;
+    } catch (err) {
+      writePromise.catch(function () {});
+      throw new Error('ZIP deflate-raw 解压失败：' + (err && err.message ? err.message : String(err)));
+    }
+    const out = new Uint8Array(totalLen);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) { out.set(chunks[i], offset); offset += chunks[i].byteLength; }
+    return out;
+  }
+  function _xlsxReadParseZipDirectory(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (bytes.length >= 4 && view.getUint32(0, false) === 0xD0CF11E0) {
+      throw new Error('不支持旧版 .xls 或加密的 Excel 文件，请另存为未加密的 .xlsx 后重试');
+    }
+    if (bytes.length < 22) throw new Error('文件过小，不是有效的 .xlsx 文件');
+    const minPos = Math.max(0, bytes.length - 65557);
+    let eocdPos = -1;
+    for (let i = bytes.length - 22; i >= minPos; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        const commentLen = view.getUint16(i + 20, true);
+        if (i + 22 + commentLen === bytes.length) { eocdPos = i; break; }
+      }
+    }
+    if (eocdPos < 0) throw new Error('未找到 ZIP 结尾标记（EOCD），文件可能损坏或不是 .xlsx');
+    const totalEntries = view.getUint16(eocdPos + 10, true);
+    const cdSize = view.getUint32(eocdPos + 12, true);
+    const cdOffset = view.getUint32(eocdPos + 16, true);
+    if (totalEntries === 0xFFFF || cdSize === 0xFFFFFFFF || cdOffset === 0xFFFFFFFF) {
+      throw new Error('暂不支持 ZIP64 格式的超大 .xlsx 文件');
+    }
+    if (cdOffset + cdSize > bytes.length) throw new Error('ZIP 中央目录越界，文件可能已损坏');
+    const entries = new Map();
+    let pos = cdOffset;
+    for (let i = 0; i < totalEntries; i++) {
+      if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50) {
+        throw new Error('ZIP 中央目录记录损坏');
+      }
+      const flags = view.getUint16(pos + 8, true);
+      const method = view.getUint16(pos + 10, true);
+      const compSize = view.getUint32(pos + 20, true);
+      const uncompSize = view.getUint32(pos + 24, true);
+      const nameLen = view.getUint16(pos + 28, true);
+      const extraLen = view.getUint16(pos + 30, true);
+      const commentLen = view.getUint16(pos + 32, true);
+      const localOffset = view.getUint32(pos + 42, true);
+      if (compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || localOffset === 0xFFFFFFFF) {
+        throw new Error('暂不支持包含 ZIP64 扩展字段的 .xlsx 文件');
+      }
+      if (pos + 46 + nameLen > bytes.length) throw new Error('ZIP 文件名长度越界');
+      const nameBytes = bytes.subarray(pos + 46, pos + 46 + nameLen);
+      const normName = _xlsxReadNormalizePath(_XLSX_READ_DECODER.decode(nameBytes));
+      entries.set(normName.toLowerCase(), { name: normName, flags, method, compSize, uncompSize, localOffset });
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    return { view, entries };
+  }
+  async function _xlsxReadExtractEntry(bytes, view, entry) {
+    if ((entry.flags & 0x0001) !== 0) throw new Error('ZIP 条目已加密，无法读取：' + entry.name);
+    const lo = entry.localOffset;
+    if (lo + 30 > bytes.length || view.getUint32(lo, true) !== 0x04034b50) {
+      throw new Error('ZIP 本地文件头损坏：' + entry.name);
+    }
+    const lfhNameLen = view.getUint16(lo + 26, true);
+    const lfhExtraLen = view.getUint16(lo + 28, true);
+    const dataStart = lo + 30 + lfhNameLen + lfhExtraLen;
+    const dataEnd = dataStart + entry.compSize;
+    if (dataEnd > bytes.length) throw new Error('ZIP 条目数据越界：' + entry.name);
+    const rawSlice = bytes.subarray(dataStart, dataEnd);
+    if (entry.method === 0) return rawSlice;
+    if (entry.method === 8) {
+      if (entry.uncompSize === 0) return new Uint8Array(0);
+      return await _xlsxReadInflateRaw(rawSlice);
+    }
+    throw new Error('不支持的 ZIP 压缩方式（Method ' + entry.method + '）：' + entry.name);
+  }
+
+
+  function _xlsxReadParseXml(uint8Bytes, label) {
+    let text = _XLSX_READ_DECODER.decode(uint8Bytes);
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length > 0) throw new Error('XML 解析失败：' + label);
+    return doc;
+  }
+  function _xlsxReadChildrenByLocalName(parent, localName) {
+    const out = [];
+    if (!parent) return out;
+    const children = parent.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const n = children[i];
+      if (n.nodeType === 1 && n.localName === localName) out.push(n);
+    }
+    return out;
+  }
+  function _xlsxReadFirstChildByLocalName(parent, localName) {
+    if (!parent) return null;
+    const children = parent.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const n = children[i];
+      if (n.nodeType === 1 && n.localName === localName) return n;
+    }
+    return null;
+  }
+  function _xlsxReadRichText(parentEl) {
+    let text = '';
+    const children = parentEl.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i];
+      if (node.nodeType !== 1) continue;
+      if (node.localName === 't') {
+        text += node.textContent;
+      } else if (node.localName === 'r') {
+        const rChildren = node.childNodes;
+        for (let j = 0; j < rChildren.length; j++) {
+          const rn = rChildren[j];
+          if (rn.nodeType === 1 && rn.localName === 't') text += rn.textContent;
+        }
+      }
+    }
+    return text;
+  }
+  function _xlsxReadParseCellRef(ref) {
+    const m = /^([A-Za-z]+)(\d+)$/.exec(String(ref).trim());
+    if (!m) return null;
+    const letters = m[1].toUpperCase();
+    let col = 0;
+    for (let i = 0; i < letters.length; i++) col = col * 26 + (letters.charCodeAt(i) - 64);
+    const row = parseInt(m[2], 10) - 1;
+    if (!Number.isFinite(row) || row < 0 || col <= 0) return null;
+    return { row: row, col: col - 1 };
+  }
+  function _xlsxReadCellValue(cEl, sharedStrings) {
+    const type = cEl.getAttribute('t') || 'n';
+    if (type === 's') {
+      const vEl = _xlsxReadFirstChildByLocalName(cEl, 'v');
+      if (!vEl) return '';
+      const idx = parseInt(vEl.textContent, 10);
+      if (Number.isFinite(idx) && idx >= 0 && idx < sharedStrings.length) return sharedStrings[idx];
+      return '';
+    }
+    if (type === 'inlineStr') {
+      const isEl = _xlsxReadFirstChildByLocalName(cEl, 'is');
+      return isEl ? _xlsxReadRichText(isEl) : '';
+    }
+    if (type === 'b') {
+      const vEl = _xlsxReadFirstChildByLocalName(cEl, 'v');
+      if (!vEl) return '';
+      const raw = vEl.textContent.trim().toLowerCase();
+      if (raw === '1' || raw === 'true') return 'TRUE';
+      if (raw === '0' || raw === 'false') return 'FALSE';
+      return vEl.textContent.trim();
+    }
+    const vEl = _xlsxReadFirstChildByLocalName(cEl, 'v');
+    if (!vEl) return '';
+    return type === 'n' ? vEl.textContent.trim() : vEl.textContent;
+  }
+  async function readXlsx(arrayBuffer) {
+    let bytes;
+    if (arrayBuffer instanceof ArrayBuffer) {
+      bytes = new Uint8Array(arrayBuffer);
+    } else if (ArrayBuffer.isView(arrayBuffer)) {
+      bytes = new Uint8Array(arrayBuffer.buffer, arrayBuffer.byteOffset, arrayBuffer.byteLength);
+    } else {
+      throw new TypeError('readXlsx 需要传入 ArrayBuffer');
+    }
+    const { view, entries } = _xlsxReadParseZipDirectory(bytes);
+
+    async function readXmlIfExists(path) {
+      if (!path) return null;
+      const entry = entries.get(_xlsxReadNormalizePath(path).toLowerCase());
+      if (!entry) return null;
+      const raw = await _xlsxReadExtractEntry(bytes, view, entry);
+      return _xlsxReadParseXml(raw, entry.name);
+    }
+
+    let workbookPath = 'xl/workbook.xml';
+    const rootRelsDoc = await readXmlIfExists('_rels/.rels');
+    if (rootRelsDoc) {
+      const rels = _xlsxReadChildrenByLocalName(rootRelsDoc.documentElement, 'Relationship');
+      for (let i = 0; i < rels.length; i++) {
+        const relType = rels[i].getAttribute('Type') || '';
+        if (/\/officeDocument$/i.test(relType)) {
+          const target = rels[i].getAttribute('Target');
+          if (target) {
+            const resolved = _xlsxReadResolvePath('', target);
+            if (entries.has(resolved.toLowerCase())) workbookPath = resolved;
+          }
+          break;
+        }
+      }
+    }
+
+    let sheetPath = null;
+    let sharedStringsPath = null;
+    const wbDir = _xlsxReadDirOf(workbookPath);
+    const wbDoc = await readXmlIfExists(workbookPath);
+    const wbRelsDoc = await readXmlIfExists(_xlsxReadRelsPathFor(workbookPath));
+
+    const relById = new Map();
+    if (wbRelsDoc) {
+      const rels = _xlsxReadChildrenByLocalName(wbRelsDoc.documentElement, 'Relationship');
+      for (let i = 0; i < rels.length; i++) {
+        const id = rels[i].getAttribute('Id');
+        const target = rels[i].getAttribute('Target');
+        const relType = rels[i].getAttribute('Type') || '';
+        if (id && target) relById.set(id, _xlsxReadResolvePath(wbDir, target));
+        if (!sharedStringsPath && target && /\/sharedStrings$/i.test(relType)) {
+          sharedStringsPath = _xlsxReadResolvePath(wbDir, target);
+        }
+      }
+    }
+
+    if (wbDoc) {
+      const sheetsEl = _xlsxReadFirstChildByLocalName(wbDoc.documentElement, 'sheets');
+      const sheetEls = _xlsxReadChildrenByLocalName(sheetsEl, 'sheet');
+      if (sheetEls.length > 0) {
+        const firstSheet = sheetEls[0];
+        const rId = firstSheet.getAttributeNS(
+          'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'
+        ) || firstSheet.getAttribute('r:id');
+        if (rId && relById.has(rId)) sheetPath = relById.get(rId);
+      }
+    }
+
+    if (!sheetPath || !entries.has(sheetPath.toLowerCase())) {
+      if (entries.has('xl/worksheets/sheet1.xml')) {
+        sheetPath = 'xl/worksheets/sheet1.xml';
+      } else {
+        for (const [key, entry] of entries) {
+          if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(key)) { sheetPath = entry.name; break; }
+        }
+      }
+    }
+    if (!sheetPath) throw new Error('未在 .xlsx 中找到工作表 XML');
+
+    if (!sharedStringsPath || !entries.has(sharedStringsPath.toLowerCase())) {
+      if (entries.has('xl/sharedstrings.xml')) sharedStringsPath = 'xl/sharedStrings.xml';
+    }
+
+    const sharedStrings = [];
+    const ssDoc = await readXmlIfExists(sharedStringsPath);
+    if (ssDoc) {
+      const siNodes = _xlsxReadChildrenByLocalName(ssDoc.documentElement, 'si');
+      for (let i = 0; i < siNodes.length; i++) sharedStrings.push(_xlsxReadRichText(siNodes[i]));
+    }
+
+    const sheetDoc = await readXmlIfExists(sheetPath);
+    if (!sheetDoc) throw new Error('无法读取工作表：' + sheetPath);
+    const sheetData = _xlsxReadFirstChildByLocalName(sheetDoc.documentElement, 'sheetData');
+    if (!sheetData) return [];
+
+    const rowMap = new Map();
+    let maxRow = -1, maxCol = -1, lastRowIdx = -1;
+    const rowNodes = _xlsxReadChildrenByLocalName(sheetData, 'row');
+    for (let i = 0; i < rowNodes.length; i++) {
+      const rowEl = rowNodes[i];
+      const rAttr = rowEl.getAttribute('r');
+      const rowIdx = rAttr ? (parseInt(rAttr, 10) - 1) : (lastRowIdx + 1);
+      if (!Number.isFinite(rowIdx) || rowIdx < 0) continue;
+      lastRowIdx = rowIdx;
+      let lastColIdx = -1;
+      const cellNodes = _xlsxReadChildrenByLocalName(rowEl, 'c');
+      for (let j = 0; j < cellNodes.length; j++) {
+        const cEl = cellNodes[j];
+        const refAttr = cEl.getAttribute('r');
+        let colIdx, cellRowIdx = rowIdx;
+        if (refAttr) {
+          const parsed = _xlsxReadParseCellRef(refAttr);
+          if (parsed) { colIdx = parsed.col; cellRowIdx = parsed.row; }
+          else colIdx = lastColIdx + 1;
+        } else {
+          colIdx = lastColIdx + 1;
+        }
+        lastColIdx = colIdx;
+        const val = _xlsxReadCellValue(cEl, sharedStrings);
+        if (val !== '') {
+          let cols = rowMap.get(cellRowIdx);
+          if (!cols) { cols = new Map(); rowMap.set(cellRowIdx, cols); }
+          cols.set(colIdx, val);
+          if (cellRowIdx > maxRow) maxRow = cellRowIdx;
+          if (colIdx > maxCol) maxCol = colIdx;
+        }
+      }
+    }
+    if (maxRow < 0 || maxCol < 0) return [];
+    const result = [];
+    for (let r = 0; r <= maxRow; r++) {
+      const cols = rowMap.get(r);
+      const outRow = new Array(maxCol + 1);
+      for (let c = 0; c <= maxCol; c++) outRow[c] = (cols && cols.has(c)) ? cols.get(c) : '';
+      result.push(outRow);
+    }
+    return result;
+  }
+
+  function downloadXlsx(rows2D, filename, options) {
+    const bytes = buildXlsx(rows2D, options);
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const rawName = filename || '支导线计算成果表.xlsx';
+    a.href = url;
+    a.download = /\.xlsx$/i.test(rawName) ? rawName : rawName + '.xlsx';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  /* 把当前结果拼成二维数组，交给 buildXlsx。
+     数字列传的是 fx() 的字符串（已按四舍六入五看前修约到 4 位），
+     她的代码会校验是严格十进制再写成 numeric，不会二次修约。 */
+  function buildExportRows() {
+    var res = lastRes;
+    if (!res) return null;
+    var mode = el.angMode.value;
+    var a0deg = C.parseAngle(el.a0.value, mode).deg;
+    var out = [];
+    out.push(['支导线计算成果表']);
+    out.push(['起算点 X=' + fx(num(el.x0.value)) + '   Y=' + fx(num(el.y0.value)) +
+              '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—')]);
+    out.push([(document.getElementById('basis').textContent || '').trim()]);
+    out.push([]);
+    out.push(['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
+    var okCount = 0;
+    res.rows.forEach(function (o) {
+      if (o.bad || o.pending) return;
+      okCount++;
+      out.push([o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
+    });
+    if (okCount) out.push(['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
+    return out;
+  }
+
+  function exportXlsx() {
+    var rows2 = buildExportRows();
+    if (!rows2) { setMsg('warn', '还没有结果可导出'); return; }
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var name = '支导线计算成果表-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
+    try {
+      downloadXlsx(rows2, name);
+      setMsg('ok', '已导出 ' + name);
+    } catch (e) {
+      setMsg('err', '导出失败：' + (e && e.message ? e.message : e));
+    }
+  }
+
+})();
+</script>
+
+<footer class="copyright">
+  <span>支导线计算器 v1.0</span>
+  <span>·</span>
+  <span>© 2026 scrapfox149</span>
+  <span>·</span>
+  <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a>
+  <span>·</span>
+  <span>计算结果不构成测量成果，须由持证专业人员复核</span>
+</footer>
+</body>
+</html>
