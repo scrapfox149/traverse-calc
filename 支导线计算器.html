@@ -633,6 +633,8 @@
 
     var neg = false;
     if (/^\s*[-−]/.test(s)) { neg = true; s = s.replace(/^\s*[-−]/, ''); }
+    /* 首部负号已剥离；内部再出现负号说明是「120° -30′」这种错位输入，不能当空格吞掉 */
+    if (/[-−]/.test(s)) return { ok: false, deg: NaN, msg: '负号位置不对（只能在整个角度最前面）' };
     s = s.replace(/[-−]/g, ' ');
     var parts = s.split(/\s+/).filter(Boolean);
     if (!parts.length) return { ok: false, empty: true, deg: NaN, msg: '空' };
@@ -771,6 +773,13 @@
         res.rows.push({ id: r.id, bad: true, msg: r.reason || '角度无效' });
         continue;
       }
+      /* 转角模式限定 0~360（闭合/附合同口径）；方位角模式由 norm360 容错 */
+      if (cfg.angleMode !== 'azimuth' && (beta < 0 || beta > 360)) {
+        res.ok = false; broken = true;
+        res.errors.push({ row: i, text: '转折角超出 0~360°（左角/右角请选对，或改填方位角模式）' });
+        res.rows.push({ id: r.id, bad: true, msg: '转折角超范围' });
+        continue;
+      }
       var S = numStrict(r.dist);
       if (!isFinite(S) || S <= 0) {
         res.ok = false; broken = true;
@@ -786,6 +795,7 @@
           res.rows.push({ id: r.id, bad: true, msg: '竖直角无效' });
           continue;
         }
+        if (cfg.vangleType === 'zenith') V = 90 - V;   /* 天顶距 → 竖直角，与闭合/附合同口径 */
         if (Math.abs(V) >= 89.99995) {
           res.ok = false; broken = true;
           res.errors.push({ row: i, text: '竖直角绝对值接近 90°，改平后平距趋近 0' });
@@ -1164,7 +1174,7 @@
   function distributeCoordSec(f, dists, total, decimals) {
     var n = dists.length, out = [], i;
     if (decimals === null || decimals === undefined) {
-      for (i = 0; i < n; i++) out.push(-f * dists[i] / total);
+      for (i = 0; i < n; i++) out.push(-f * dists[i] / total + 0);   /* +0 消除 -0 */
       return out;
     }
     var scale = Math.pow(10, decimals);
@@ -1201,7 +1211,16 @@
       ok: true, type: 'closed', rows: [], errors: [], warnings: [],
       methodNote: '规范未规定具体分配算式，本程序采用测量学通用近似平差'
     };
-    var n = (cfg.rows || []).length;
+    var allRows = cfg.rows || [];
+    var n = allRows.length;
+    /* 表尾连续空行/未完成行容忍（界面层已过滤；核心直接调用时也不该被一行空尾巴卡住） */
+    while (n > 0) {
+      var tail = allRows[n - 1] || {};
+      var tailBlank = tail.incomplete === true ||
+        (!isFinite(numStrict(tail.beta)) && !isFinite(numStrict(tail.dist)) && !isFinite(numStrict(tail.vangle)));
+      if (!tailBlank) break;
+      n--;
+    }
     if (n < 3) {
       res.ok = false;
       res.errors.push({ row: -1, text: '闭合导线至少需要 3 个点、3 个角和 3 条边，当前只有 ' + n + ' 行' });
@@ -1345,7 +1364,8 @@
     res.angleCount = n;
     res.edgeCount = n;
     res.sumBeta = sumBeta;
-    res.theoryBeta = (n - 2) * 180;
+    /* 内角环理论角和 = (n-2)·180，外角环 = (n+2)·180；由实测角和与闭合差反推最稳 */
+    res.theoryBeta = Math.round((sumBeta - WbetaDeg) / 180) * 180;
     res.WbetaDeg = WbetaDeg;
     res.WbetaSec = WbetaSec;
     res.WbetaPostSec = WbetaPostSec;
@@ -1400,7 +1420,7 @@
   var CLOSED_LEVELS = ['三等', '四等', '一级', '二级', '三级'];
 
   /* 闭合导线限差核查
-     cfg: {normKey, level, overrides:{angleCoef,relDenom,lenLimit,angleUnit}, n, WbetaSec, f, totalDist}
+     cfg: {normKey, level, overrides:{angleCoef,relDenom,len,angleUnit}, n, edgeCount, WbetaSec, f, totalDist}
      返回与 checkLimits 相同的结构 {items,basis,changed,invalid,missing,overridden} */
   function checkClosedLimits(cfg) {
     cfg = cfg || {};
@@ -1455,7 +1475,8 @@
         text: '角度闭合差 ' + fmtFixed(Wsec, 1) + '″ / 允许 ' + fmtFixed(allow, 1) + '″（' + coef + '√' + n + '）'
       });
 
-      var kStr = f > 1e-12 ? '1/' + Math.round(total / f) : '0（严格闭合）';
+      /* 分母向下取整：避免 14999.6 显示成 1/15000 却判超限（显示达标、红字报错） */
+      var kStr = f > 1e-12 ? '1/' + Math.floor(total / f) : '0（严格闭合）';
       if (f <= 1e-12) {
         out.items.push({ level: 'ok', text: '全长闭合差 0 m，相对闭合差 0（严格闭合）' });
       } else {
@@ -1474,7 +1495,7 @@
       if (n >= 2) {
         out.items.push({
           level: 'info',
-          text: '平均边长 ' + fmtFixed(total / n, 1) + ' m（表中参考值 ' + lv.avgSide + ' m；该值未明确为上限，仅作参考）'
+          text: '平均边长 ' + fmtFixed(total / (cfg.edgeCount || n), 1) + ' m（表中参考值 ' + lv.avgSide + ' m' + (/CJJ/.test(tpl.name) ? '，为上限（≤）' : '；该值未明确为上限，仅作参考') + '）'
         });
       }
       out.items.push({ level: 'info', text: '测角中误差 mβ = ' + lv.mBeta + '″、测距中误差 ' + lv.distErr + ' mm（表中值，供外业控制用）' });
@@ -1495,7 +1516,7 @@ function computeConnectingTraverse(cfg) {
   function wrap180(deg) { var r = (((deg + 180) % 360) + 360) % 360 - 180; if (r === -180) r = 180; return r === 0 ? 0 : r; }
   function makeEmptyRow(rawRow) { return { id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '', beta: null, vBeta: null, alpha: null, dist: null, dx: null, vdx: null, dy: null, vdy: null, x: null, y: null, bad: false, pending: false, msg: '' }; }
   function appendMsg(rowObj, text) { rowObj.msg = rowObj.msg ? rowObj.msg + '；' + text : text; }
-  var res = { ok: false, type: 'connecting', rows: [], sumD: null, fx: null, fy: null, f: null, K: null, wBeta: null, wBetaAfter: null, methodNote: METHOD_NOTE, errors: [], warnings: [] };
+  var res = { ok: false, type: 'connecting', rows: [], sumD: null, fx: null, fy: null, f: null, K: null, wBeta: null, angleCount: 0, edgeCount: 0, wBetaAfter: null, methodNote: METHOD_NOTE, errors: [], warnings: [] };
   if (!cfg || typeof cfg !== 'object') { res.errors.push({ row: -1, text: '配置对象 cfg 无效' }); return res; }
   var x0 = toStrictNumber(cfg.x0), y0 = toStrictNumber(cfg.y0);
   var alpha01Raw = toStrictNumber(cfg.alpha01);
@@ -1509,7 +1530,7 @@ function computeConnectingTraverse(cfg) {
   if (!isFinite(endAlphaRaw)) res.errors.push({ row: -1, text: '终止边方位角 endAlpha 无效' });
   if (angleType !== 'left' && angleType !== 'right') res.errors.push({ row: -1, text: 'angleType 必须为 left 或 right' });
   if (distType !== 'horizontal' && distType !== 'slope') res.errors.push({ row: -1, text: 'distType 必须为 horizontal（或 horiz）或 slope' });
-  if (angleUnit !== 0.1 && angleUnit !== 1) res.errors.push({ row: -1, text: 'angleUnit 必须为 0.1 或 1' });
+  if (angleUnit !== 0 && angleUnit !== 0.1 && angleUnit !== 1) res.errors.push({ row: -1, text: 'angleUnit 必须为 0（精确平均）、0.1 或 1' });
   if (cfg.vangleType != null && cfg.vangleType !== 'vangle' && cfg.vangleType !== 'zenith') res.errors.push({ row: -1, text: 'vangleType 必须为 vangle 或 zenith' });
   var inputRows = isArray(cfg.rows) ? cfg.rows : null;
   if (!inputRows) { res.errors.push({ row: -1, text: 'rows 必须为数组' }); return res; }
@@ -1522,6 +1543,7 @@ function computeConnectingTraverse(cfg) {
     activeIndices.push(i);
   }
   var n = activeIndices.length, m = n - 1;
+  res.angleCount = n; res.edgeCount = m;   /* 限差核校用：角度个数 n，边数 n-1（平均边长分母） */
   var lastActive = activeIndices.length ? activeIndices[activeIndices.length - 1] : -1;
   for (i = 0; i < inputRows.length; i++) {
     if (activeIndices.indexOf(i) >= 0) continue;
@@ -1556,6 +1578,10 @@ function computeConnectingTraverse(cfg) {
   for (i = 0; i < n; i++) { var fwd = angleType === 'left' ? norm360(curBack + betas[i]) : norm360(curBack - betas[i]); alphaRaw.push(fwd); curBack = norm360(fwd + 180); }
   var alphaEndCalc = alphaRaw[n - 1];
   var wBetaDeg = wrap180(alphaEndCalc - endAlpha);
+  /* 与闭合同口径：闭合差异常大通常意味着起算方向填反（差 180°）、左右角选反或粗差 */
+  if (Math.abs(wBetaDeg) > 1) {
+    res.warnings.push('角度闭合差异常大（' + fmtFixed(wBetaDeg, 4) + '°），请检查起算方位角是否为「起点 → 后视点」方向、左右角是否选反、或存在粗差');
+  }
   var wBetaSec = wBetaDeg * 3600; if (Math.abs(wBetaSec) < 1e-12) wBetaSec = 0;
   var totalAngleCorrSec = angleType === 'left' ? -wBetaSec : wBetaSec;
   var invUnit = angleUnit === 0.1 ? 10 : 1;
@@ -2249,6 +2275,7 @@ function computeConnectingTraverse(cfg) {
         normKey: normState.key, level: normState.closedLevel,
         overrides: normState.overrides,
         n: (res && res.angleCount) || 0,
+        edgeCount: (res && res.edgeCount) || 0,
         WbetaSec: (res && res.WbetaSec) || 0,
         f: (res && res.f) || 0,
         totalDist: (res && res.totalDist) || 0
@@ -3817,7 +3844,7 @@ function computeConnectingTraverse(cfg) {
 </script>
 
 <footer class="copyright">
-  <span>导线计算器 v1.2</span>
+  <span>导线计算器 v1.2.1</span>
   <span>·</span>
   <span>© 2026 scrapfox149</span>
   <span>·</span>
