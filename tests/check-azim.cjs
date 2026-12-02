@@ -5,15 +5,15 @@ const C = globalThis.TraverseCore;
 let pass = 0, fail = 0;
 const t = (n, c, d) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (d ? '  << ' + d : '')); } };
 
-// 用户真实数据：方位角模式
+// 方位角模式（虚构脱敏数据，几何与真实轴线同形）
 let r = C.computeTraverse({
-  x0: 3823566.221, y0: 513119.9175, alpha0: 210.973583,
+  x0: 500000, y0: 300000, alpha0: 210.973583,
   angleMode: 'azimuth', angleType: 'left', distType: 'horiz',
   rows: [{ id: 1, beta: 31.000122, dist: 63.499936 }]
 });
 const p = r.rows[0];
-t('方位角模式 命中用户目标 X', Math.abs(p.x - 3823620.651) < 0.002, p.x.toFixed(3));
-t('方位角模式 命中用户目标 Y', Math.abs(p.y - 513152.6225) < 0.002, p.y.toFixed(3));
+t('方位角模式 目标 X', Math.abs(p.x - 500054.4300) < 0.002, p.x.toFixed(3));
+t('方位角模式 目标 Y', Math.abs(p.y - 300032.7050) < 0.002, p.y.toFixed(3));
 t('方位角模式 方位角=31°', Math.abs(p.alpha - 31.000122) < 1e-6, p.alpha.toFixed(4));
 
 // 方位角模式 a0 可以为空

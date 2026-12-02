@@ -1,0 +1,57 @@
+const fs = require('fs');
+const html = fs.readFileSync('tools/survey/支导线计算器.html', 'utf8');
+const m = html.match(/<script id="core">([\s\S]*?)<\/script>/);
+if (!m) { console.error('未找到 core'); process.exit(1); }
+eval(m[1]);
+const C = globalThis.TraverseCore;
+let pass = 0, fail = 0;
+const t2 = (n, c, d) => { if (c) { pass++; } else { fail++; console.log('FAIL ' + n + (d === undefined ? '' : '  << ' + JSON.stringify(d))); } };
+const A = [0, 0], P1 = [100, 0], P2 = [100, 100], Cc = [0, 100];
+const dists = [100, 100, 100];
+const alpha01 = 180, endAlpha = 45;
+const leftBetas = [180, 270, 270, 45];
+const rightBetas = [180, 90, 90, 315];
+const rowsOf = (bs, ds) => bs.map((b, i) => ({ id: 'P' + i, beta: b, dist: i < bs.length - 1 ? ds[i] : null }));
+const run = (angleType, bs, ds, dAng) => {
+  const bb = bs.slice(); if (dAng) bb[1] += dAng;
+  return C.computeConnectingTraverse({ x0: A[0], y0: A[1], alpha01, endX: Cc[0], endY: Cc[1], endAlpha, angleType, distType: 'horizontal', angleUnit: 0.1, rows: rowsOf(bb, ds) });
+};
+let r = run('left', leftBetas, dists, 0);
+t2('左角 ok', r.ok === true, r.errors);
+t2('左角 Wβ=0', Math.abs(r.wBeta) < 1e-9, r.wBeta);
+t2('左角 平差后=0', Math.abs(r.wBetaAfter) < 1e-9, r.wBetaAfter);
+t2('左角 fx/fy=0', Math.abs(r.fx) < 1e-9 && Math.abs(r.fy) < 1e-9, [r.fx, r.fy]);
+t2('左角 回到 C', Math.abs(r.rows[3].x - Cc[0]) < 1e-9 && Math.abs(r.rows[3].y - Cc[1]) < 1e-9, [r.rows[3].x, r.rows[3].y]);
+t2('左角 点1坐标', Math.abs(r.rows[1].x - P1[0]) < 1e-9 && Math.abs(r.rows[1].y - P1[1]) < 1e-9, [r.rows[1].x, r.rows[1].y]);
+r = run('right', rightBetas, dists, 0);
+t2('右角 ok', r.ok === true, r.errors);
+t2('右角 Wβ=0', Math.abs(r.wBeta) < 1e-9, r.wBeta);
+t2('右角 平差后=0', Math.abs(r.wBetaAfter) < 1e-9, r.wBetaAfter);
+t2('右角 fx/fy=0', Math.abs(r.fx) < 1e-9 && Math.abs(r.fy) < 1e-9, [r.fx, r.fy]);
+t2('右角 回到 C', Math.abs(r.rows[3].x - Cc[0]) < 1e-9 && Math.abs(r.rows[3].y - Cc[1]) < 1e-9, [r.rows[3].x, r.rows[3].y]);
+r = run('left', leftBetas, dists, 30 / 3600);
+t2('左角+30″ Wβ=+30', Math.abs(r.wBeta - 30) < 1e-6, r.wBeta);
+t2('左角+30″ 平差后≈0', Math.abs(r.wBetaAfter) < 1e-6, r.wBetaAfter);
+t2('左角+30″ 回到 C', Math.abs(r.rows[3].x - Cc[0]) < 0.0005 && Math.abs(r.rows[3].y - Cc[1]) < 0.0005, [r.rows[3].x, r.rows[3].y]);
+r = run('right', rightBetas, dists, 30 / 3600);
+t2('右角+30″ Wβ=-30', Math.abs(r.wBeta + 30) < 1e-6, r.wBeta);
+t2('右角+30″ 平差后≈0', Math.abs(r.wBetaAfter) < 1e-6, r.wBetaAfter);
+t2('右角+30″ 回到 C', Math.abs(r.rows[3].x - Cc[0]) < 0.0005 && Math.abs(r.rows[3].y - Cc[1]) < 0.0005, [r.rows[3].x, r.rows[3].y]);
+r = C.computeConnectingTraverse({ x0: 0, y0: 0, alpha01: 180, endX: 0, endY: 100, endAlpha: 45, angleType: 'left', distType: 'horizontal', angleUnit: 0.1, rows: [{ beta: 180, dist: 100 }, { beta: 270, dist: 100 }, { beta: 270, dist: 100 }, { beta: 45, dist: 99 }] });
+t2('末行填 dist 报错', r.ok === false && r.errors.length > 0, r.errors);
+r = C.computeConnectingTraverse({ x0: 0, y0: 0, alpha01: 180, endX: 0, endY: 100, endAlpha: 45, angleType: 'left', distType: 'horizontal', angleUnit: 0.1, rows: [{ beta: 45 }] });
+t2('单行报错', r.ok === false, r.errors);
+// 斜距 + 天顶距：D = S·sinZ = S·cos(90-Z)，应与平距一致
+r = C.computeConnectingTraverse({ x0: 0, y0: 0, alpha01: 180, endX: 0, endY: 100, endAlpha: 45, angleType: 'left', distType: 'slope', vangleType: 'zenith', angleUnit: 0.1, rows: [{ beta: 180, dist: 100 / Math.sin(Math.PI / 2) , vangle: 90 }, { beta: 270, dist: 100, vangle: 90 }, { beta: 270, dist: 100, vangle: 90 }, { beta: 45 }] });
+t2('天顶距 90° 改平', r.ok === true && Math.abs(r.rows[1].x - P1[0]) < 0.001, r.errors);
+// 复审修复（2026-12-02）：单行不误报末站、中间空行断链、斜距极值、非法枚举
+r = C.computeConnectingTraverse({ x0:0,y0:0,alpha01:180,endX:0,endY:100,endAlpha:45,angleType:'left',distType:'horizontal',angleUnit:0.1,rows:[{beta:45,dist:100}] });
+t2('单行只报「至少2站」', r.ok === false && r.errors.length === 1 && r.errors[0].text.indexOf('至少需要 2 个有效测站') >= 0, r.errors);
+r = C.computeConnectingTraverse({ x0:0,y0:0,alpha01:180,endX:0,endY:100,endAlpha:45,angleType:'left',distType:'horizontal',angleUnit:0.1,rows:[{beta:180,dist:100},{beta:270,dist:100},{incomplete:false},{beta:270,dist:100},{beta:45,dist:null}] });
+t2('中间空行报断链', r.ok === false && r.errors.some(function(e){ return e.text.indexOf('硬连') >= 0; }), r.errors);
+r = C.computeConnectingTraverse({ x0:0,y0:0,alpha01:180,endX:0,endY:100,endAlpha:45,angleType:'left',distType:'slope',angleUnit:0.1,rows:[{beta:180,dist:100,vangle:89.999999},{beta:270,dist:100,vangle:0},{beta:270,dist:100,vangle:0},{beta:45,dist:null}] });
+t2('斜距 |V|≈90° 报错', r.ok === false, r.errors);
+r = C.computeConnectingTraverse({ x0:0,y0:0,alpha01:180,endX:0,endY:100,endAlpha:45,angleType:'left',distType:'slope',vangleType:'zenithh',angleUnit:0.1,rows:[{beta:180,dist:100,vangle:0},{beta:270,dist:100,vangle:0},{beta:270,dist:100,vangle:0},{beta:45,dist:null}] });
+t2('非法 vangleType 报错', r.ok === false, r.errors);
+console.log('合计 ' + pass + ' 通过 / ' + fail + ' 失败');
+process.exit(fail ? 1 : 0);
