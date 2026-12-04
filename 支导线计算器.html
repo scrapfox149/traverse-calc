@@ -477,15 +477,24 @@
     <details id="errBox">
       <summary>精度估算（可选）：按测角、测距中误差推算每个点的点位中误差</summary>
       <div class="body">
+        <div class="unitrow" style="margin:0 0 9px">
+          <label class="fld" style="flex:1 1 300px"><span>常用仪器（标准棱镜标称值，可改）</span>
+            <select id="instSel" autocomplete="off"></select>
+          </label>
+          <label class="fld" style="flex:0 0 180px"><span>起始点坐标中误差 m<sub>0</sub>（mm）</span>
+            <input id="m0" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+        </div>
+        <p id="instNote" style="margin:-2px 0 10px;color:#657585;font-size:12px"></p>
         <div class="grid3" style="margin-bottom:10px">
           <label class="fld"><span>测角中误差 m<sub>β</sub>（″）</span>
-            <input id="mb" inputmode="decimal" value="5" autocomplete="off">
+            <input id="mb" inputmode="decimal" value="0.5" autocomplete="off">
           </label>
-          <label class="fld"><span>测距中误差 m<sub>S</sub>（mm）</span>
-            <input id="ms" inputmode="decimal" value="3" autocomplete="off">
+          <label class="fld"><span>测距固定误差 a（mm）</span>
+            <input id="ms" inputmode="decimal" value="0.6" autocomplete="off">
           </label>
-          <label class="fld"><span>起始点坐标中误差（mm，可留 0）</span>
-            <input id="m0" inputmode="decimal" value="0" autocomplete="off">
+          <label class="fld"><span>测距比例误差 b（ppm）</span>
+            <input id="mppm" inputmode="decimal" value="1" autocomplete="off">
           </label>
         </div>
         <div class="tblwrap">
@@ -550,9 +559,9 @@
         </table>
         </div>
         <p style="color:#657585;font-size:12px;margin:4px 0">与设计真值对照（未加误差的点位）：P1(500180,300140) … P9(501760,301900)——9 站误差累积，最大偏差约 7 cm，这是长距离支导线的实际水平。</p>
-        <p><strong>5. 精度估算公式</strong>（各观测值独立、忽略起始数据误差时）</p>
-        <p>第 n 点坐标中误差：<span class="eq">m<sub>X</sub>² = Σ m<sub>S</sub>²cos²α<sub>i</sub> + Σ (m<sub>β</sub>/ρ)²(Σ<sub>i≥j</sub> S<sub>i</sub> sin α<sub>i</sub>)²</span>，
-          Y 向把 cos 换 sin、符号不影响平方。</p>
+        <p><strong>5. 精度估算公式</strong>（各观测值独立；含起始点坐标中误差 m<sub>0</sub> 时分别加 m<sub>0</sub>²）</p>
+        <p>第 n 点坐标中误差：<span class="eq">m<sub>X</sub>² = m<sub>0</sub>² + Σ m<sub>S,i</sub>²cos²α<sub>i</sub> + Σ (m<sub>β</sub>/ρ)²(Σ<sub>i≥j</sub> S<sub>i</sub> sin α<sub>i</sub>)²</span>，
+          Y 向把 cos 换 sin、符号不影响平方；每边测距中误差 <span class="eq">m<sub>S,i</sub> = a + b·D<sub>i</sub></span>（a 固定误差 mm，b 比例误差 ppm，D<sub>i</sub> 边长 km，口径同 GB 50026-2020 第 3.3.14 条）。</p>
         <p><strong>6. 闭合导线（近似平差）</strong></p>
         <p><b>重要声明</b>：GB 50026-2020、CJJ/T 8-2011、GB/T 50308-2017 <strong>只规定闭合差限值，不规定分配算式</strong>。
           本程序采用测量学通用近似平差（依据《测量学（第2版）》中国建筑工业出版社 第 7.3 节），
@@ -833,21 +842,41 @@
     return res;
   }
 
-  /* 点位中误差估算：mb 秒, ms 毫米, m0 起始点坐标中误差毫米 */
-  function estimateErrors(res, mb, ms, m0){
+  /* 点位中误差估算：mb 秒, ms 毫米(a), m0 起始点坐标中误差毫米, mppm 比例误差(b, ppm) */
+  /* 常用仪器预设：mb = 测角中误差(″)，msA = 测距固定误差 a(mm)，msB = 比例误差 b(ppm)。
+     全部预设机型均取自厂家官方公开规格（标准棱镜精测模式，ISO 17123-3/4 口径），
+     不写无出处的「典型档位」；其余机型请选 custom 按仪器检定证书手填。 */
+  var INSTRUMENTS = [
+    { id: 'leica-ts60', name: '徕卡 TS60（0.5″ / 0.6mm+1ppm）', mb: 0.5, msA: 0.6, msB: 1, verified: true, source: 'Leica Nova TS60 官方 Datasheet（棱镜精测，ISO 17123-3/4）' },
+    { id: 'trimble-s9-hp', name: '天宝 Trimble S9 HP 0.5″（0.5″ / 0.8mm+1ppm）', mb: 0.5, msA: 0.8, msB: 1, verified: true, source: 'Trimble S9 HP 官方 Datasheet（DR HP，标准棱镜）' },
+    { id: 'leica-ts16-1', name: '徕卡 TS16 / TS07 1″（1″ / 1mm+1.5ppm）', mb: 1, msA: 1, msB: 1.5, verified: true, source: 'Leica TS16 / FlexLine TS07 官方 Datasheet（棱镜精测，ISO 17123-3/4）' },
+    { id: 'trimble-s7-1', name: '天宝 Trimble S7 / S5 1″（1″ / 1mm+2ppm）', mb: 1, msA: 1, msB: 2, verified: true, source: 'Trimble S7 / S5 官方 Datasheet（DR Plus，标准棱镜）' },
+    { id: 'topcon-gt1201', name: '拓普康 GT-1201 / 索佳 iX-1201（1″ / 1mm+2ppm）', mb: 1, msA: 1, msB: 2, verified: true, source: 'Topcon GT-1200 / Sokkia iX-1200 官方 Datasheet（棱镜精测）' },
+    { id: 'leica-ts07-2', name: '徕卡 TS07 / TS03 2″（2″ / 1mm+1.5ppm）', mb: 2, msA: 1, msB: 1.5, verified: true, source: 'Leica FlexLine TS07 / TS03 官方 Datasheet（棱镜精测，ISO 17123-3/4）' },
+    { id: 'topcon-gm52', name: '拓普康 GM-52（2″ / 1.5mm+2ppm）', mb: 2, msA: 1.5, msB: 2, verified: true, source: 'Topcon GM-50 系列官方 Datasheet（标准棱镜）' },
+    { id: 'south-nts362r', name: '南方 NTS-362R / NTS-332R（2″ / 2mm+2ppm）', mb: 2, msA: 2, msB: 2, verified: true, source: '南方测绘 southinstrument.com 官方规格（棱镜精测）' },
+    { id: 'hitarget-zts420r', name: '中海达 ZTS-420R / HTS-521L10（2″ / 2mm+2ppm）', mb: 2, msA: 2, msB: 2, verified: true, source: '中海达 hi-target.com.cn 官方规格（标准棱镜）' },
+    { id: 'topcon-gm55', name: '拓普康 GM-55（5″ / 1.5mm+2ppm）', mb: 5, msA: 1.5, msB: 2, verified: true, source: 'Topcon GM-50 系列官方 Datasheet（标准棱镜）' },
+    { id: 'custom', name: '自定义（手填下方三项仪器误差）', mb: null, msA: null, msB: null, verified: false, source: null }
+  ];
+
+  function estimateErrors(res, mb, ms, m0, mppm){
     var out = [];
+    if (!res || !Array.isArray(res.rows)) return out;
     var valid = res.rows.filter(function(r){ return !r.bad && !r.pending; });
     if (!valid.length) return out;
     var rho = 206264.806; /* 1 rad in seconds */
-    var mBeta = (Number(mb) || 0) / rho;      /* 弧度 */
-    var mS = (Number(ms) || 0) / 1000;        /* 米 */
-    var mX0 = (Number(m0) || 0) / 1000;
+    var mBeta = Math.max(0, Number(mb) || 0) / rho;      /* 弧度（中误差非负） */
+    var mSA = Math.max(0, Number(ms) || 0) / 1000;       /* 固定误差 a，米 */
+    var mSB = Math.max(0, Number(mppm) || 0) / 1000000;  /* 比例误差系数 b（1 ppm = 1e-6） */
+    var mX0 = Math.max(0, Number(m0) || 0) / 1000;
     var mY0 = mX0;
 
     for (var k = 0; k < valid.length; k++) {
       var vx = mX0 * mX0, vy = mY0 * mY0;
-      /* 边长误差项 */
+      /* 边长误差项：每边按自己的边长取 mS = a + b·D（mm，GB 50026-2020 3.3.14），不是全场一个常数 */
       for (var i = 0; i <= k; i++) {
+        var mS = mSA + mSB * valid[i].dist;
         var a = valid[i].alpha * D2R;
         vx += mS * mS * Math.cos(a) * Math.cos(a);
         vy += mS * mS * Math.sin(a) * Math.sin(a);
@@ -1774,6 +1803,7 @@ function computeConnectingTraverse(cfg) {
     fmtDMS: fmtDMS,
     computeTraverse: computeTraverse,
     estimateErrors: estimateErrors,
+    INSTRUMENTS: INSTRUMENTS,
     checkLimits: checkLimits,
     computeClosedTraverse: computeClosedTraverse,
     checkClosedLimits: checkClosedLimits,
@@ -1806,7 +1836,8 @@ function computeConnectingTraverse(cfg) {
     vtype: $('vtype'), azMode: $('azMode'), thAngle: $('thAngle'), show6: $('show6'),
     importBtn: $('importBtn'), importFile: $('importFile'), saveProject: $('saveProject'),
     obsBody: $('obsBody'), resBody: $('resBody'), msg: $('msg'),
-    mb: $('mb'), ms: $('ms'), m0: $('m0'), errBody: $('errBody'),
+    mb: $('mb'), ms: $('ms'), m0: $('m0'), mppm: $('mppm'),
+    instSel: $('instSel'), instNote: $('instNote'), errBody: $('errBody'),
     sumLen: $('sumLen'), sumX: $('sumX'), sumY: $('sumY'), sumN: $('sumN'),
     basis: $('basis'), limits: $('limits'),
     normSel: $('normSel'), scaleSel: $('scaleSel'), normNote: $('normNote'),
@@ -1853,6 +1884,85 @@ function computeConnectingTraverse(cfg) {
   }
   function newRow() {
     return { id: String(seq++), angle: '', dist: '', zenith: '' };
+  }
+
+  /* ---------- 常用仪器预设（精度估算用） ----------
+     选一个就把 mβ / 测距固定误差 a / 比例误差 b 填进去，仍可手改。
+     手改任一项后自动切回「自定义」，防止刷新时用预设覆盖手填值。 */
+  function findInstrument(id) {
+    var list = C.INSTRUMENTS;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function updateInstNote(id) {
+    if (!el.instNote) return;
+    var t = findInstrument(id);
+    if (!t || t.mb == null) {
+      el.instNote.textContent = '自定义：下方三项仪器误差手填（单位：″ / mm / ppm），现场以仪器检定证书为准';
+      return;
+    }
+    el.instNote.textContent = (t.source ? t.source : '厂家标称值') + '；免棱镜精度更低，现场以仪器检定证书为准';
+  }
+  function renderInstruments() {
+    var box = el.instSel;
+    if (!box) return;
+    var opts = [];
+    for (var i = 0; i < C.INSTRUMENTS.length; i++) {
+      var it = C.INSTRUMENTS[i];
+      opts.push('<option value="' + it.id + '">' + esc(it.name) + '</option>');
+    }
+    box.innerHTML = opts.join('');
+  }
+  function applyInstrument(id, silent) {
+    var t = findInstrument(id);
+    if (!t) return;
+    el.instSel.value = t.id;
+    if (t.mb == null) {
+      updateInstNote(t.id);
+      if (!silent) save();
+      return;
+    }
+    el.mb.value = String(t.mb);
+    el.ms.value = String(t.msA);
+    el.mppm.value = String(t.msB);
+    updateInstNote(t.id);
+    if (!silent) { render(); save(); }
+  }
+  function matchesInstrument(t) {
+    if (!t || t.mb == null) return false;
+    var vMb = num(el.mb.value), vMs = num(el.ms.value), vPpm = num(el.mppm.value);
+    return isFinite(vMb) && isFinite(vMs) && isFinite(vPpm) &&
+      Math.abs(vMb - t.mb) < 1e-9 && Math.abs(vMs - t.msA) < 1e-9 && Math.abs(vPpm - t.msB) < 1e-9;
+  }
+  function syncInstByInputs() {
+    var cur = findInstrument(el.instSel.value);
+    if (cur && cur.mb != null && !matchesInstrument(cur)) {
+      el.instSel.value = 'custom';
+      updateInstNote('custom');
+    }
+  }
+  function restoreInstrumentState(src) {
+    var t = src.inst ? findInstrument(src.inst) : null;
+    if (src.mb != null) el.mb.value = src.mb;
+    if (src.ms != null) el.ms.value = src.ms;
+    if (src.m0 != null) el.m0.value = src.m0;
+    if (src.mppm != null) {
+      el.mppm.value = src.mppm;
+    } else if (!t || t.mb == null) {
+      /* 老版本存档/工程文件没有 mppm 字段：比例误差归 0，不能残留页面默认值 1 */
+      el.mppm.value = '0';
+    }
+    if (t && t.mb != null) {
+      if (src.mb == null && src.ms == null && src.mppm == null) {
+        applyInstrument(t.id, true);
+        return;
+      }
+      if (src.mppm == null) el.mppm.value = String(t.msB);
+      el.instSel.value = matchesInstrument(t) ? t.id : 'custom';
+    } else {
+      el.instSel.value = 'custom';
+    }
+    updateInstNote(el.instSel.value);
   }
 
   /* ---------- 观测表渲染（只在增删行时全量重建） ---------- */
@@ -2163,7 +2273,7 @@ function computeConnectingTraverse(cfg) {
       el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
       return;
     }
-    var est = C.estimateErrors(res, num(el.mb.value), num(el.ms.value), num(el.m0.value));
+    var est = C.estimateErrors(res, num(el.mb.value), num(el.ms.value), num(el.m0.value), num(el.mppm.value));
     var h = '';
     for (var i = 0; i < est.length; i++) {
       var e = est[i];
@@ -2524,6 +2634,7 @@ function computeConnectingTraverse(cfg) {
         angleType: el.angleType.value, distType: el.distType.value, vtype: el.vtype.value,
         az: el.azMode.checked, show6: el.show6.checked,
         mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
+        mppm: el.mppm.value, inst: el.instSel.value,
         norm: normState,
         rows: rows
       }));
@@ -2548,9 +2659,7 @@ function computeConnectingTraverse(cfg) {
       if (d.vtype) el.vtype.value = d.vtype;
       if (d.az != null) el.azMode.checked = !!d.az;
       if (d.show6 != null) { el.show6.checked = !!d.show6; show6 = !!d.show6; }
-      if (d.mb != null) el.mb.value = d.mb;
-      if (d.ms != null) el.ms.value = d.ms;
-      if (d.m0 != null) el.m0.value = d.m0;
+      restoreInstrumentState(d);
       if (d.norm && d.norm.key && C.NORMS[d.norm.key]) {
         normState = {
           key: d.norm.key, scale: d.norm.scale || '1:500',
@@ -2709,9 +2818,7 @@ function computeConnectingTraverse(cfg) {
     if (inp.vtype) el.vtype.value = inp.vtype;
     if (inp.az != null) el.azMode.checked = !!inp.az;
     if (inp.show6 != null) { el.show6.checked = !!inp.show6; show6 = !!inp.show6; }
-    if (inp.mb != null) el.mb.value = inp.mb;
-    if (inp.ms != null) el.ms.value = inp.ms;
-    if (inp.m0 != null) el.m0.value = inp.m0;
+    restoreInstrumentState(inp);
     if (inp.norm && C.NORMS[inp.norm.key]) {
       normState = {
         key: inp.norm.key, scale: inp.norm.scale || '1:500',
@@ -2844,6 +2951,7 @@ function computeConnectingTraverse(cfg) {
         az: el.azMode.checked,
         show6: el.show6.checked,
         mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
+        mppm: el.mppm.value, inst: el.instSel.value,
         norm: normState,
         rows: rows
       },
@@ -3124,10 +3232,14 @@ function computeConnectingTraverse(cfg) {
   $('printPage').addEventListener('click', function () { window.print(); });
   $('calcAz').addEventListener('click', calcAz);
 
-  [el.x0, el.y0, el.a0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.m0]
+  [el.x0, el.y0, el.a0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.mppm, el.m0]
     .forEach(function (node) {
-      node.addEventListener('input', schedule);
+      node.addEventListener('input', function () {
+        if (node === el.mb || node === el.ms || node === el.mppm) syncInstByInputs();
+        schedule();
+      });
       node.addEventListener('change', function () {
+        if (node === el.mb || node === el.ms || node === el.mppm) syncInstByInputs();
         if (node === el.distType || node === el.vtype) renderObs();
         if (node === el.angMode) {
           /* 只改占位符提示，不重建表格（重建会丢焦点） */
@@ -3233,7 +3345,12 @@ function computeConnectingTraverse(cfg) {
     save();
   });
 
+  renderInstruments();
+  el.instSel.addEventListener('change', function () {
+    applyInstrument(el.instSel.value, false);
+  });
   var restored = load();
+  if (!restored) applyInstrument('leica-ts60', true);   /* 默认徕卡 TS60 */
   if (!restored || !rows.length) {
     rows = [newRow(), newRow(), newRow()];
   }
