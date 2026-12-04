@@ -823,7 +823,8 @@
       cum += S;
       res.rows.push({
         id: r.id, bad: false, alpha: alpha, alphaBack: alphaBack, beta: beta,
-        dist: S, dx: dx, dy: dy, x: X + X0, y: Y + Y0, cumDist: cum
+        dist: S, dx: dx, dy: dy, x: X + X0, y: Y + Y0, cumDist: cum,
+        vRaw: (r.vRaw == null ? '' : r.vRaw),   /* 原始竖直读数（竖直角或天顶距原样），导出用 */
       });
 
       alphaBack = norm360(alpha + 180);   /* 下一站的后视方向指向本测站 */
@@ -1619,6 +1620,151 @@ function computeConnectingTraverse(cfg) {
   return res;
 }
 
+  /* ---------- 导入解析（2026-12-02 加竖直角列） ----------
+     纯函数：文本 / 二维数组 → {angle, dist, vangle}，不碰 DOM，可单独测试。
+     竖直角只在「斜距」模式下参与改平，所以必须同时认出：
+       ① 哪一列是竖直角 / 天顶距  ② 边长列写的是平距还是斜距
+     认不出时宁可不用、给出提示，也不猜——猜错就是静默算错。 */
+
+  /* 表头里判竖直角列：必须先于水平角列判断，
+     否则「竖直角」「天顶距」里的「角」会被当成水平角。 */
+  function isVAngleHeader(t){
+    return /竖直角|垂直角|竖盘|竖直读数|竖角|天顶距|天顶|^v\s*角?$/i.test(String(t == null ? '' : t));
+  }
+
+  /* 一行里取单元格，去空白；— 视为空（导出表里的占位符） */
+  function cellText(v){
+    var t = String(v == null ? '' : v).trim();
+    return /^[—–-]+$/.test(t) ? '' : t;
+  }
+
+  /* 空表头（无列名）时判断某列像不像角度：带度分秒符号，或「度 分 [秒]」多段数字 */
+  function looksLikeAngleText(t){
+    var s = String(t == null ? '' : t).trim();
+    if (!s) return false;
+    if (/[°′″’”度分秒]/.test(s)) return true;
+    return /^[-−]?\d{1,3}\s+\d{1,2}(\s+\d+(\.\d+)?)?$/.test(s);
+  }
+
+  /* 二维数组 → 观测行。表头识别顺序：
+     ① 找含「角度列 + 边长列」的表头行（10 行内）
+     ② 有表头 → 按列名取；没有 → 退回归「每行最后两列」
+     同时返回 distKind（slope/horiz/unknown）与 vAngleKind（vangle/zenith），
+     供界面决定是否自动切「斜距模式」和「天顶距」。 */
+  function mapImportRows(rows2d){
+    var headerIdx = -1, angCol = -1, distCol = -1, vCol = -1;
+    var distKind = 'unknown', vAngleKind = 'vangle';
+    for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
+      var row = rows2d[r] || [];
+      var a = -1, d = -1, v = -1, dName = '', vName = '';
+      for (var c = 0; c < row.length; c++) {
+        var t = String(row[c] == null ? '' : row[c]).trim();
+        if (!t) continue;
+        if (v < 0 && isVAngleHeader(t)) { v = c; vName = t; continue; }
+        if (a < 0 && /角|方位|转角/.test(t)) a = c;
+        if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) { d = c; dName = t; }
+      }
+      /* 必须「角度列 ≠ 边长列」才算表头：起算说明行会同时命中两个正则，但两列相同 */
+      if (a >= 0 && d >= 0 && a !== d) {
+        headerIdx = r; angCol = a; distCol = d; vCol = v;
+        if (/斜距/.test(dName)) distKind = 'slope';
+        else if (/平距|水平距离/.test(dName)) distKind = 'horiz';
+        if (v >= 0 && /天顶/.test(vName)) vAngleKind = 'zenith';
+        break;
+      }
+    }
+
+    var out = [], start = (headerIdx >= 0) ? headerIdx + 1 : 0;
+    var suspectV = false;
+    for (var i = start; i < rows2d.length; i++) {
+      var row2 = rows2d[i] || [];
+      var cells = row2.map(function (x) { return String(x == null ? '' : x).trim(); })
+                     .filter(function (s) { return s !== ''; });
+      if (!cells.length) continue;
+      var firstCell = String(row2[0] == null ? '' : row2[0]).trim();
+      /* 合计行与表底汇总区（闭合差 / 平差 / 依据 / 起算）都不是观测数据 */
+      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|依据|起算|注)/.test(firstCell)) continue;
+
+      var ang, dist, vangle = '';
+      if (headerIdx >= 0) {
+        ang = cellText(row2[angCol]); dist = cellText(row2[distCol]);
+        if (vCol >= 0) vangle = cellText(row2[vCol]);
+        if (!ang && !dist) continue;
+        if (!/\d/.test(ang)) continue;   /* 角度列必须有数字；dist 允许空（附合终点站连接角） */
+      } else {
+        if (cells.length < 2) { continue; }
+        if (cells.length >= 3 && looksLikeAngleText(cells[cells.length - 1]) && /^\d+(\.\d+)?$/.test(cells[cells.length - 2])) {
+          /* 「角度, 边长, 竖直角」少表头时：不猜（猜错会把边长当角度算错），标出来让用户补表头 */
+          suspectV = true; continue;
+        }
+        dist = cells[cells.length - 1];
+        ang = cells[cells.length - 2];
+        if (!/\d/.test(ang) || !/\d/.test(dist)) continue;
+      }
+      out.push({ angle: ang, dist: dist, vangle: vangle });
+    }
+    return { rows: out, headerIdx: headerIdx, distKind: distKind, vAngleKind: vAngleKind, vCol: vCol, suspectV: suspectV };
+  }
+
+  /* 文本（CSV/TSV）→ 二维数组；纯空格分隔返回 null，交给 parseImportText（它能把度分秒拼回去） */
+  function splitImportText(text){
+    var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    var sep = null;
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (!l.trim()) continue;
+      if (l.indexOf('\t') >= 0) { sep = '\t'; break; }
+      if (l.indexOf(',') >= 0) { sep = ','; break; }
+      if (l.indexOf(';') >= 0) { sep = ';'; break; }
+    }
+    if (!sep) return null;
+    var out = [];
+    for (var j = 0; j < lines.length; j++) {
+      if (!lines[j].trim()) continue;
+      out.push(lines[j].split(sep).map(function (s) { return s.trim(); }));
+    }
+    return out;
+  }
+
+  /* 解析：一行一站，取前两个「数」当角度和边长。
+     分隔符优先级 制表符 > 逗号 > 分号；
+     纯空格分隔时，最后一列当边长、前面拼回角度
+     （这样「210 58 24.9  63.5」这种度分秒带空格的写法也能读）。 */
+  function parseImportText(text){
+    var out = [], skipped = 0, suspectV = false;
+    var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i].trim();
+      if (!raw) continue;
+      var cells = null;
+      if (raw.indexOf('\t') >= 0) cells = raw.split('\t');
+      else if (raw.indexOf(',') >= 0) cells = raw.split(',');
+      else if (raw.indexOf(';') >= 0) cells = raw.split(';');
+
+      var ang, dist;
+      if (cells) {
+        cells = cells.map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
+        if (cells.length < 2) { skipped++; continue; }
+        /* 取【最后两列】而不是前两列：
+           常见格式「序号,角度,边长」或「角度,边长」两种都能对上；
+           取前两列会把序号当角度。 */
+        if (cells.length >= 3 && looksLikeAngleText(cells[cells.length - 1]) && /^\d+(\.\d+)?$/.test(cells[cells.length - 2])) {
+          suspectV = true; continue;
+        }
+        dist = cells[cells.length - 1];
+        ang = cells[cells.length - 2];
+      } else {
+        var parts = raw.split(/\s+/);
+        if (parts.length < 2) { skipped++; continue; }
+        dist = parts[parts.length - 1];
+        ang = parts.slice(0, parts.length - 1).join(' ');
+      }
+      if (!/\d/.test(ang) || !/\d/.test(dist)) { skipped++; continue; }
+      out.push({ angle: ang, dist: dist, vangle: '' });
+    }
+    return { rows: out, skipped: skipped, suspectV: suspectV };
+  }
+
   globalThis.TraverseCore = {
     D2R: D2R, R2D: R2D,
     norm360: norm360,
@@ -1635,6 +1781,9 @@ function computeConnectingTraverse(cfg) {
     CLOSED_LEVELS: CLOSED_LEVELS,
     wrap180: wrap180,
     fmtFixed: fmtFixed,
+    mapImportRows: mapImportRows,
+    splitImportText: splitImportText,
+    parseImportText: parseImportText,
     NORMS: NORMS,
     NORM_KEYS: NORM_KEYS,
     METRICS: METRICS
@@ -1786,6 +1935,7 @@ function computeConnectingTraverse(cfg) {
         beta: bp.ok ? bp.deg : NaN,
         dist: needDist ? dist : null,
         vangle: vDeg,
+        vRaw: rawV,          /* 原样带上竖直读数，导出结果表要用 */
         incomplete: incomplete,
         reason: angErr ? ('转折角' + (bp.msg || '格式不对')) : null,
         distReason: distErr ? '边长必须大于 0' : null
@@ -2429,105 +2579,71 @@ function computeConnectingTraverse(cfg) {
     }
   }
 
-  /* 解析：一行一站，取前两个"数"当角度和边长。
-     分隔符优先级 制表符 > 逗号 > 分号；
-     纯空格分隔时，最后一列当边长、前面拼回角度
-     （这样「210 58 24.9  63.5」这种度分秒带空格的写法也能读）。 */
-  function parseImportText(text) {
-    var out = [], skipped = 0;
-    var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      var raw = lines[i].trim();
-      if (!raw) continue;
-      /* 不再按「整行含字母」判表头：现场点号常带字母（A、B、J1、P1），整行过滤会把真实数据行丢掉。
-         改为在取完最后两列后，用「最后两列有没有数字」判断表头/备注行。 */
-
-      var cells = null;
-      if (raw.indexOf('\t') >= 0) cells = raw.split('\t');
-      else if (raw.indexOf(',') >= 0) cells = raw.split(',');
-      else if (raw.indexOf(';') >= 0) cells = raw.split(';');
-
-      var ang, dist;
-      if (cells) {
-        cells = cells.map(function (s) { return s.trim(); }).filter(function (s) { return s !== ''; });
-        if (cells.length < 2) { skipped++; continue; }
-        /* 取【最后两列】而不是前两列：
-           常见格式「序号,角度,边长」或「角度,边长」两种都能对上；
-           取前两列会把序号当角度。 */
-        dist = cells[cells.length - 1];
-        ang = cells[cells.length - 2];
-      } else {
-        var parts = raw.split(/\s+/);
-        if (parts.length < 2) { skipped++; continue; }
-        dist = parts[parts.length - 1];
-        ang = parts.slice(0, parts.length - 1).join(' ');
-      }
-      if (!/\d/.test(ang) || !/\d/.test(dist)) { skipped++; continue; }
-      out.push({ angle: ang, dist: dist });
-    }
-    return { rows: out, skipped: skipped };
-  }
-
-  /* 从读出来的二维数组里认出「角度列 / 边长列」。
-     ① 先找表头行（含「角/方位」且含「边/距离/长度」）→ 按表头定位
-     ② 找不表头就退回 CSV 那套：取每行最后两个数 */
-  function mapImportRows(rows2d) {
-    var headerIdx = -1, angCol = -1, distCol = -1;
-    for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
-      var row = rows2d[r] || [];
-      var a = -1, d = -1;
-      for (var c = 0; c < row.length; c++) {
-        var t = String(row[c] || '').trim();
-        if (!t) continue;
-        if (a < 0 && /角|方位|转角/.test(t)) a = c;
-        if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) d = c;
-      }
-      /* 必须「角度列 ≠ 边长列」才算表头：起算说明行里「起始边方位角…终止边方位角」会同时命中两个正则，
-         但它两列相同（都是第 0 列），不是表头。 */
-      if (a >= 0 && d >= 0 && a !== d) { headerIdx = r; angCol = a; distCol = d; break; }
-    }
-
-    var out = [], start = (headerIdx >= 0) ? headerIdx + 1 : 0;
-    for (var i = start; i < rows2d.length; i++) {
-      var row2 = rows2d[i] || [];
-      var cells = row2.map(function (v) { return String(v == null ? '' : v).trim(); })
-                      .filter(function (s) { return s !== ''; });
-      if (!cells.length) continue;
-      /* 合计 / 总计 / 小计行不是观测数据 */
-      var firstCell = String(row2[0] == null ? '' : row2[0]).trim();
-      /* 合计行 + 表格底部的汇总区（角度闭合差 / 全长闭合差 / 相对闭合差 / 平差方法 / 依据）都不是观测数据 */
-      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|依据|起算|注)/.test(firstCell)) continue;
-      var ang, dist;
-      if (headerIdx >= 0 && angCol >= 0 && distCol >= 0) {
-        ang = String(row2[angCol] == null ? '' : row2[angCol]).trim();
-        dist = String(row2[distCol] == null ? '' : row2[distCol]).trim();
-        if (!ang && !dist) continue;
-        if (!/\d/.test(ang)) continue;   /* 角度列必须有数字；dist 允许空（附合终点站连接角） */
-        if (/^[—–-]+$/.test(dist)) dist = '';   /* 表格里的「—」等于空 */
-      } else {
-        if (cells.length < 2) continue;
-        dist = cells[cells.length - 1];
-        ang = cells[cells.length - 2];
-      }
-      out.push({ angle: ang, dist: dist });
-    }
-    return { rows: out, headerIdx: headerIdx };
-  }
-
-  function applyImportedRows(list, note) {
+  /* 导入结果落表。meta 来自表头识别（distKind / vAngleKind / suspectV）：
+     边长表头写「斜距」才自动切斜距改平；没写清就按平距——宁可不用，也不猜。
+     猜错的后果是"静默少算一个 cos"，结果看起来完全正常。 */
+  function applyImportedRows(list, note, meta) {
+    meta = meta || {};
     if (!list.length) {
-      setMsg('warn', '没有解析出数据行——每行至少要有「角度」和「边长」两个数');
+      setMsg('warn', '没有解析出数据行——每行至少要有「角度」和「边长」两个数' +
+        (meta.suspectV ? '；有的行像「角度, 边长, 竖直角」，请把表头写清（竖直角 / 天顶距）再导入' : ''));
       return;
     }
+    var hasV = false, vEmpty = 0, z;
+    for (z = 0; z < list.length; z++) {
+      if (String(list[z].vangle == null ? '' : list[z].vangle).trim() !== '') hasV = true;
+    }
+    if (hasV) {
+      for (z = 0; z < list.length; z++) {
+        if (String(list[z].vangle == null ? '' : list[z].vangle).trim() === '') vEmpty++;
+      }
+    }
     if (rows.length && !confirm('导入会覆盖当前的 ' + rows.length + ' 行数据，继续吗？')) return;
+
+    var switched = [];
+    /* 表头写「天顶距」就必须按天顶距算：差 90°，而结果看起来完全正常 */
+    if (hasV && meta.vAngleKind) {
+      var wantV = meta.vAngleKind === 'zenith' ? 'zenith' : 'vangle';
+      if (el.vtype.value !== wantV) {
+        el.vtype.value = wantV;
+        switched.push('竖直读数按「' + (wantV === 'zenith' ? '天顶距' : '竖直角') + '」理解（表头写的）');
+      }
+    }
+    var slope = hasV && meta.distKind === 'slope';
+    if (slope && el.distType.value !== 'slope') {
+      el.distType.value = 'slope';
+      switched.push('已切到「斜距（自动改平）」');
+    } else if (!slope && (meta.distKind === 'horiz' || (meta.distKind === 'unknown' && !hasV)) && el.distType.value !== 'horiz') {
+      /* 导入的是平距（或根本没有竖直角）：切回平距。
+         否则上一轮留下的「斜距」状态会把平距再乘一次 cos，结果看起来完全正常。 */
+      el.distType.value = 'horiz';
+      switched.push('已切回「水平距离」');
+    }
+
     rows = list.map(function (r, i) {
-      return { id: String(i + 1), angle: r.angle, dist: r.dist, zenith: '' };
+      return {
+        id: String(i + 1), angle: r.angle || '', dist: r.dist || '',
+        zenith: String(r.vangle == null ? '' : r.vangle)
+      };
     });
     seq = rows.length + 1;
     renderObs();
     render();
     save();
-    setMsg('ok', '已导入 ' + rows.length + ' 行' + (note || ''));
+
+    var msg = '已导入 ' + rows.length + ' 行';
+    if (note) msg += '；' + note;
+    var nowSlope = el.distType.value === 'slope';
+    if (hasV) {
+      if (nowSlope) msg += '；已按竖直角改平';
+      else if (meta.distKind === 'horiz') msg += '；竖直角已导入但未参与计算——边长列写的是平距';
+      else msg += '；竖直角已导入但未参与计算（当前是「水平距离」）——若边长其实是斜距，请选「斜距（自动改平）」';
+      if (vEmpty) msg += '；有 ' + vEmpty + ' 行没竖直角（已标黄）';
+    } else if (meta.suspectV) {
+      msg += '；有的行像多了一列竖直角但没认出来，已跳过——请在表头写「竖直角」或「天顶距」';
+    }
+    if (switched.length) msg += '；' + switched.join('，');
+    setMsg((hasV && !nowSlope) || meta.suspectV ? 'warn' : 'ok', msg);
   }
 
   function doImportXlsx(file) {
@@ -2538,8 +2654,10 @@ function computeConnectingTraverse(cfg) {
         setMsg('warn', '这个 Excel 里没有读到数据（工作表是空的？）');
         return;
       }
-      var mapped = mapImportRows(rows2d);
-      applyImportedRows(mapped.rows, mapped.headerIdx >= 0 ? '（按表头认出角度列和边长列）' : '（未找到表头，按每行最后两列）');
+      var mapped = C.mapImportRows(rows2d);
+      applyImportedRows(mapped.rows,
+        mapped.headerIdx >= 0 ? '按表头认出角度列和边长列（含竖直角识别）' : '未找到表头，按每行最后两列',
+        mapped);
     }).catch(function (e) {
       setMsg('err', '读取 Excel 失败：' + (e && e.message ? e.message : e));
     });
@@ -2653,24 +2771,25 @@ function computeConnectingTraverse(cfg) {
     if (isXlsx) { doImportXlsx(file); return; }
     var reader = new FileReader();
     reader.onload = function () {
+      var text = decodeText(reader.result);
+      /* 有表头的 CSV / TSV 走表头映射（才能认出竖直角列）；没有表头才退回「最后两列」 */
+      var mapped = null;
+      try {
+        var rows2d = C.splitImportText(text);
+        if (rows2d) mapped = C.mapImportRows(rows2d);
+      } catch (e) { mapped = null; }
+      if (mapped && mapped.headerIdx >= 0 && mapped.rows.length) {
+        applyImportedRows(mapped.rows, '按表头认出角度列和边长列（含竖直角识别）', mapped);
+        return;
+      }
       var parsed;
-      try { parsed = parseImportText(decodeText(reader.result)); } catch (e) {
+      try { parsed = C.parseImportText(text); } catch (e) {
         setMsg('err', '读取失败：' + (e && e.message ? e.message : e));
         return;
       }
-      if (!parsed.rows.length) {
-        setMsg('warn', '没有解析出数据行——每行至少要有「角度」和「边长」两个数');
-        return;
-      }
-      if (rows.length && !confirm('导入会覆盖当前的 ' + rows.length + ' 行数据，继续吗？')) return;
-      rows = parsed.rows.map(function (r, i) {
-        return { id: String(i + 1), angle: r.angle, dist: r.dist, zenith: '' };
-      });
-      seq = rows.length + 1;
-      renderObs();
-      render();
-      save();
-      setMsg('ok', '已导入 ' + rows.length + ' 行' + (parsed.skipped ? '（跳过 ' + parsed.skipped + ' 行表头或无效行）' : ''));
+      applyImportedRows(parsed.rows,
+        parsed.skipped ? '跳过 ' + parsed.skipped + ' 行表头或无效行' : '',
+        { suspectV: parsed.suspectV });
     };
     reader.readAsArrayBuffer(file);
   }
@@ -2897,12 +3016,31 @@ function computeConnectingTraverse(cfg) {
       }
       return lines.join('\r\n');
     }
-    lines.push(['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)'].join('\t'));
+    /* 斜距模式多一列「竖直读数」：平距是算出来的，原始竖直读数不跟着走，
+       以后复核就不知道当时量的是什么。平距模式不加列，保持原结构。 */
+    var slopeCol = el.distType.value === 'slope';
+    /* 列名带口径：同一个数字 30，在竖直角下和天顶距下差 60°，
+       导出文件自己得说清按哪种读的，否则复核必错。 */
+    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
+    lines.push((slopeCol
+      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
     if (lastRes) {
-      lines.push(['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))].join('\t'));
+      lines.push((slopeCol
+        ? ['起算点', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]
+        : ['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]).join('\t'));
       lastRes.rows.forEach(function (o) {
-        if (o.bad) { lines.push([o.id, '数据有误'].join('\t')); return; }
-        lines.push([o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)].join('\t'));
+        if (o.bad) {
+          /* 坏行也要铺够列数，否则 CSV 里这一行少几格，Excel 打开会错位 */
+          var badCells = [o.id, '数据有误'];
+          while (badCells.length < (slopeCol ? 8 : 7)) badCells.push('');
+          lines.push(badCells.join('\t')); return;
+        }
+        var cells = [o.id, C.fmtDMS(o.alpha)];
+        if (slopeCol) cells.push(fx(o.dist), o.vRaw || '');
+        else cells.push(fx(o.dist));
+        cells.push(fx(o.dx), fx(o.dy), fx(o.x), fx(o.y));
+        lines.push(cells.join('\t'));
       });
     }
     return lines.join('\r\n');
@@ -3814,14 +3952,23 @@ function computeConnectingTraverse(cfg) {
               '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—')]);
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
-    out.push(['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
+    /* 斜距模式带「竖直读数」列（与 CSV 同口径）；平距模式列结构不变 */
+    var slopeCol = el.distType.value === 'slope';
+    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
+    out.push(slopeCol
+      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
     var okCount = 0;
     res.rows.forEach(function (o) {
       if (o.bad || o.pending) return;
       okCount++;
-      out.push([o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
+      out.push(slopeCol
+        ? [o.id, C.fmtDMS(o.alpha), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]
+        : [o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
     });
-    if (okCount) out.push(['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
+    if (okCount) out.push(slopeCol
+      ? ['合计', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY)]
+      : ['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
     return out;
   }
 
@@ -3833,7 +3980,9 @@ function computeConnectingTraverse(cfg) {
     var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
-      downloadXlsx(rows2, name);
+      /* 竖直角是度分秒文本：告诉 xlsx 写入器第 4 列（下标 3）按文本写，别套数字格式 */
+      var xlsOpts = (!isLoop() && el.distType.value === 'slope') ? { textColIndices: [0, 1, 3] } : undefined;
+      downloadXlsx(rows2, name, xlsOpts);
       setMsg('ok', '已导出 ' + name);
     } catch (e) {
       setMsg('err', '导出失败：' + (e && e.message ? e.message : e));

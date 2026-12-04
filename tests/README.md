@@ -21,6 +21,8 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-azim.cjs` | 方位角输入模式 + 转角模式回归 |
 | `check-fmtdms.cjs` | 度分秒显示精度（0.1″）+ 四种输入格式 |
 | `check-angle.cjs` | 角度解析（空格/连写/符号/度分秒汉字） |
+| `check-import.cjs` | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、无表头兜底、疑似竖直角防护、端到端改平 |
+| `check-export-vangle.cjs` | 导出用数据：结果行保留原始竖直读数（天顶距不被换算）、平距模式为空、多行不串行 |
 | `check-dom.cjs` | 静态检查：`$()` 引用的 id 都存在、script 语法通过 |
 | `verify-seg.cjs` | 真实设计轴线分段验算（**需要先准备数据**，见下） |
 
