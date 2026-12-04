@@ -1,6 +1,6 @@
-# 支导线计算器 · 回归测试
+# 导线计算器 · 回归测试
 
-改完 `../支导线计算器.html` 后，从这里跑一遍。**全绿才算没改坏。**
+改完 `../支导线计算器.html` 后，从这里跑一遍。**19 个 `check-*.cjs` 脚本全绿才算没改坏。**
 
 ## 怎么跑
 
@@ -10,23 +10,33 @@ cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-## 每个测什么
+## 每个测什么（19 个 `check-*.cjs`）
 
-| 文件 | 覆盖 |
-|---|---|
-| `check-core.cjs` | 核心计算：坐标回归（1150/2000）、限差基本判定、CJJ 措辞、适用前提 |
-| `check-custom.cjs` | 用户自定义限值项（六种可测对象、阈值、空数据） |
-| `check-fix.cjs` | 第二轮复审的 15 条修复（误报、假通过、补编） |
-| `check-round.cjs` | 数值修约「四舍六入五看前」+ 浮点容差 |
-| `check-azim.cjs` | 方位角输入模式 + 转角模式回归 |
-| `check-fmtdms.cjs` | 度分秒显示精度（0.1″）+ 四种输入格式 |
-| `check-angle.cjs` | 角度解析（空格/连写/符号/度分秒汉字） |
-| `check-import.cjs` | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、无表头兜底、疑似竖直角防护、端到端改平 |
-| `check-export-vangle.cjs` | 导出用数据：结果行保留原始竖直读数（天顶距不被换算）、平距模式为空、多行不串行 |
-| `check-dom.cjs` | 静态检查：`$()` 引用的 id 都存在、script 语法通过 |
-| `verify-seg.cjs` | 真实设计轴线分段验算（**需要先准备数据**，见下） |
+| 文件 | 规模 | 覆盖 |
+|---|---|---|
+| `check-core.cjs` | 13 项 | 支导线核心计算：坐标回归（1150/2000）、限差基本判定、CJJ 措辞、适用前提 |
+| `check-custom.cjs` | 8 项 | 用户自定义限值项（六种可测对象、阈值、空数据） |
+| `check-fix.cjs` | 15 项 | 第二轮复审的 15 条修复（误报、假通过、补编） |
+| `check-round.cjs` | 21 项 | 数值修约「四舍六入五看前」+ 浮点容差 |
+| `check-azim.cjs` | 7 项 | 方位角输入模式 + 转角模式回归 |
+| `check-fmtdms.cjs` | 8 项 | 度分秒显示精度（0.1″）+ 多种输入格式 |
+| `check-angle.cjs` | 10 组 | 角度解析（空格 / 连写 / 符号 / 度分秒汉字 / 十进制度） |
+| `check-closed.cjs` | 43 项 | 闭合导线：方形环左右角、角度扰动、亚秒取位、边长扰动、不规则五边形坐标反算、非法输入、限差判定、等长平局余数分配 |
+| `check-connecting.cjs` | 24 项 | 附合导线：左右角零误差与 ±30″ 扰动、末站禁填边长、单行/中间空行断链、斜距天顶距改平与极值防护 |
+| `check-connecting-right.cjs` | 16 项 | 10 站附合右角独立快照（atan2 反算造数、零误差还原 1e-6 m、不均等正负扰动对称校验） |
+| `check-blind.cjs` | 27 项 | 盲测第一批：按「设计坐标 + 注入误差」独立校验闭合/附合 Wβ 与坐标 |
+| `check-blind2.cjs` | 21 项 | 盲测第二批：跨 0/360、大坐标+边长悬殊、n=2、斜距俯角、极端转折角、中间断链 |
+| `check-demo.cjs` | 20 项 | 界面「载入算例」三套加长算例（9 边支导线 / 10 点闭合环 / 10 站附合导线）回归 |
+| `check-edge.cjs` | 19 项 | 边界与精度：跨 0/360、大坐标与 1e8 级坐标平移精度、n=2 附合、竖直角边界、零误差无 -0、0°/360° 掉头角 |
+| `check-review.cjs` | 11 项 | v1.2.1 终审复审修复锁定（外角环 `theoryBeta`、附合限差、`Math.floor` 相对闭合差、附合 warnings、支导线天顶距与角度范围、末尾空行、内部负号等） |
+| `check-import.cjs` | 25 项 | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、无表头兜底、疑似竖直角防护、端到端改平 |
+| `check-export-vangle.cjs` | 8 项 | 支导线导出数据：斜距结果行保留原始竖直读数（竖直角/天顶距不被换算）、平距模式为空、多行不串行、坏行不崩 |
+| `check-export-loop-vangle.cjs` | 14 项 | 闭合/附合导出数据：斜距结果行保留原始竖直读数（含天顶距原值）、附合末站无边置空、平距模式为空、多行不串行 |
+| `check-dom.cjs` | 静态检查 | `$()` 引用的 id 均存在、无重复 id、两段 `<script>` 语法检查、关键函数存在、UI 调 core 未重复传 `vangleType` |
 
-## verify-seg.cjs 的数据准备
+## 单独脚本：`verify-seg.cjs`
+
+`verify-seg.cjs` 用于**真实设计轴线分段验算**，不在上面的 `check-*.cjs` 通配内，需先自行准备轴线数据再手动运行。
 
 它不依赖仓库里的数据，用之前先把设计轴线导成 JSON：
 
@@ -46,7 +56,7 @@ json.dump(pts, open('tmp/axis.json', 'w'), ensure_ascii=False)
 
 ## 已知不在这套测试里
 
-- **xlsx 导出**：需要浏览器（Blob / URL.createObjectURL），只能手工点、用 Excel 或 openpyxl 验
-- **xlsx / CSV 导入**：需要浏览器（DOMParser / FileReader），只能手工传文件验
+- **xlsx 导出文件生成**：需要浏览器（Blob / URL.createObjectURL），只能手工点、用 Excel 或 openpyxl 验
+- **xlsx / CSV 文件读取**：需要浏览器（DOMParser / FileReader），只能手工传文件验（纯表头识别与行映射逻辑已拆进 `check-import.cjs` 覆盖）
 
-这两项的手工验证记录见项目记忆。
+这两项的手工验证记录见项目记忆与 `CHANGELOG.md`。
