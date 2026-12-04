@@ -1,16 +1,16 @@
 # 导线计算器 · 回归测试
 
-改完 `../支导线计算器.html` 后，从这里跑一遍。**21 个 `check-*.cjs` 脚本全绿才算没改坏。**
+改完 `../支导线计算器.html` 后，从这里跑一遍。**22 个 `check-*.cjs` 脚本全绿才算没改坏。**
 
 ## 怎么跑
 
 ```bash
-NODE="C:/Users/24172/.dsh/dsh-runtimes/dsh-next-primary-runtime/dependencies/node/bin/node.exe"
+NODE=node   # 用你本机的 Node（≥22）
 cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-## 每个测什么（21 个 `check-*.cjs`）
+## 每个测什么（22 个 `check-*.cjs`）
 
 | 文件 | 规模 | 覆盖 |
 |---|---|---|
@@ -34,6 +34,7 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-export-loop-vangle.cjs` | 21 项 | 闭合/附合导出数据：斜距结果行保留原始斜距与竖直读数（含天顶距原值）及 cos/sin 可复算、附合末站无边置空、平距模式为空、多行不串行 |
 | `check-instrument.cjs` | 37 项 | 常用仪器 10 款内置预设锁定 + 测距比例误差（`mS = a + b·D`）误差传算（原 27 项）+ 「我的仪器」校验与清洗（10 项） |
 | `check-ui-instrument.cjs` | 38 项 | 零依赖 DOM 桩 UI 回归：`restoreInstrumentState`、`syncInstByInputs`、`buildExportRows`/CSV/XLSX 末列斜距与改平说明及可复算、附合末站空格、「我的仪器」三处持久化、K 统一 floor、m0 提示与唯一 footer |
+| `check-rigorous.cjs` | 39 项 | 严密平差核心：独立反算/有限差分 Jacobian/3×3 条件平差对撞/Z形精角粗边 |
 | `check-dom.cjs` | 静态检查 | `$()` 引用的 id 均存在、无重复 id、两段 `<script>` 语法检查、关键函数存在、UI 调 core 未重复传 `vangleType` |
 
 ## 单独脚本：`verify-seg.cjs`

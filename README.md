@@ -26,10 +26,10 @@
 | `数据格式.md` | 导入导出与工程文件格式 | 开发者 |
 | `三规范导线指标对照表.md` | 三本规范同名等级的差异 | 开发者 |
 | `GB50026-*.md` / `CJJT8-*.md` / `GBT50308-*.md`（6 份，平铺在根目录） | 规范原文转录（`.gitignore` 排除） | 依据来源 |
-| `tests/` | 回归测试（**21 个 `check-*.cjs` 脚本** + 1 个真实轴线脚本 `verify-seg.cjs`，后者需自备数据） | 改代码前必跑 |
+| `tests/` | 回归测试（**22 个 `check-*.cjs` 脚本** + 1 个真实轴线脚本 `verify-seg.cjs`，后者需自备数据） | 改代码前必跑 |
 | `archive/` | 历史留档 + 已完成的派活文档 | 别当活文件看 |
 
-**成果备份**：`E:\DSH\DSH成果\工程测量导线计算\`
+**成果备份**：`<本地成果目录>`
 
 | 位置 | 内容 |
 |---|---|
@@ -42,7 +42,7 @@
 
 ## 三、当前状态
 
-**已上线 v1.2.1（`56dbdf4`，GitHub Pages）**；本地 `main`（HEAD `4db1d80`）领先 `origin/main` 8 个未推 commit（竖直角/天顶距导入导出闭环、界面/打印/导出同源、10 站附合右角快照单测、文档对齐、误差估算仪器预设与比例误差、末列「斜距(m)」与改平说明、「我的仪器」三处持久化、K 取整统一），推送与 E 盘成果副本同步待用户拍板。
+**已上线 v1.2.1（`56dbdf4`，GitHub Pages）**；本地 `main`（HEAD `59e942d`）领先 `origin/main` 11 个未推 commit（竖直角/天顶距导入导出闭环、界面/打印/导出同源、10 站附合右角快照单测、文档对齐、误差估算仪器预设与比例误差、末列「斜距(m)」与改平说明、「我的仪器」三处持久化、K 取整统一、严密平差第一阶段核心预埋），v1.3.0 推送与成果副本同步待用户拍板。
 
 | 能力 | 状态 |
 |---|---|
@@ -56,7 +56,7 @@
 | **导入 Excel（.xlsx）/ CSV / TXT / TSV** | 完成：表头识别、竖直角/天顶距列自动识别与改平、GBK 回退；平距或未标明口径时不猜 |
 | **导出 Excel（.xlsx）/ CSV / 复制 / 打印** | 完成：斜距模式带「竖直读数(竖直角/天顶距)」列与末列「斜距(m)」（现有列顺序不变），并附改平算式与口径说明；**界面结果表 / 打印 / 导出三处同源**，成果表自证口径 |
 | **工程文件（保存/打开 `.json`）** | 完成：保存全部输入（含规范与我的仪器）与结果快照，回读重算自动比对（容差 `1e-6 m`） |
-| **回归测试** | `tests/check-*.cjs` 共 **21 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 38 项） |
+| **回归测试** | `tests/check-*.cjs` 共 **22 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 38 项、`check-rigorous.cjs` 39 项） |
 
 ## 四、技术架构（改代码前必看）
 
@@ -78,6 +78,10 @@ checkLimits(cfg)               支导线规范限差核查
 NORMS / NORM_KEYS / METRICS    支导线规范模板与 6 种可测对象
 computeClosedTraverse(cfg)     闭合导线：闭合差 + 近似平差
 computeConnectingTraverse(cfg) 附合导线：闭合差 + 近似平差
+cholDecomp / cholSolve / cholInvert  对称正定稠密 Cholesky 分解、回代与求逆
+solveTraverseLS(model)         通用高斯-牛顿加权最小二乘引擎（严密平差）
+computeClosedRigorous(cfg)     闭合导线严密平差与误差椭圆（核心已就位，界面后续开放）
+computeConnectingRigorous(cfg) 附合导线严密平差与误差椭圆（核心已就位，界面后续开放）
 checkClosedLimits(cfg)         闭合/附合导线限差（按「规范 + 等级」）
 CLOSED_NORMS / CLOSED_LEVELS   闭合/附合导线等级表
 mapImportRows / splitImportText / parseImportText  导入表头识别与文本解析
@@ -94,17 +98,17 @@ DOM 渲染、220ms debounce、localStorage 持久化、导入导出、按钮事�
 ## 五、改完必须做的事
 
 ```bash
-NODE="C:/Users/24172/.dsh/dsh-runtimes/dsh-next-primary-runtime/dependencies/node/bin/node.exe"
+NODE=node   # 用你本机的 Node（≥22）
 cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-**21 个 `check-*.cjs` 脚本必须全绿。** 有一项红就说明改坏了（`verify-seg.cjs` 需先准备真实轴线数据，不在此通配里）。
+**22 个 `check-*.cjs` 脚本必须全绿。** 有一项红就说明改坏了（`verify-seg.cjs` 需先准备真实轴线数据，不在此通配里）。
 
 **同步与发布规矩**：
 - 三份 HTML（`支导线计算器.html`、`index.html`、`preview-live.html`）必须逐字节一致
 - 发版、推送远端、打 tag 先问用户；推代码 ≠ 发版
-- 同步成果副本到 `E:\DSH\DSH成果\工程测量导线计算\` 时须校验 SHA-256 逐字节一致
+- 同步成果副本到 `<本地成果目录>` 时须校验 SHA-256 逐字节一致
 
 ## 六、几个关键决策（别踩回去）
 

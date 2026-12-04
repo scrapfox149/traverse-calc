@@ -190,13 +190,18 @@
     .btn{padding:7px 11px}
   }
   @media print{
-    body{background:#fff;padding:0}
-    .card{box-shadow:none;break-inside:avoid;border-color:#bbb}
+    @page{size:A4 landscape;margin:10mm}
+    body{background:#fff;padding:0;font-size:11px}
+    .wrap{max-width:none}
+    .card{box-shadow:none;break-inside:avoid;border-color:#bbb;padding:8px 10px}
     .toolbar,.btn{display:none!important}
     details{border:none}
     details>summary{display:none}
     details .body{display:block!important}
     input,select{border:none;background:#fff;padding:2px}
+    .tblwrap{overflow:visible;border:none}
+    table{font-size:9.5px}
+    th,td{padding:3px 4px;white-space:nowrap}
   }
 </style>
 </head>
@@ -1646,7 +1651,7 @@
   }
 
 
-/* 附合导线核心（妹妹交付，隔离验证用，未进产品） */
+/* 附合导线核心（两端已知坐标与定向边，角度/坐标闭合差检核与近似平差） */
 function computeConnectingTraverse(cfg) {
   if (cfg && typeof cfg === 'object' && cfg.adjMethod === 'rigorous') return computeConnectingRigorous(cfg);
   var METHOD_NOTE = '规范未规定具体分配算式，本程序采用测量学通用近似平差';
@@ -3430,9 +3435,10 @@ function computeConnectingTraverse(cfg) {
     }
     lastRes = res;
     if (isConnecting()) adaptConnecting(res);
-    /* 记下"这批结果当时是按哪种距离口径算的"：导出判定用它，
+    /* 记下"这批结果当时是按哪种距离/竖直读数口径算的"：导出判定用它，
        而不是当前下拉——render 有 220ms 防抖，刚切完模式就点导出会新列配旧数据。 */
     lastRes.distType = el.distType.value;
+    lastRes.vtype = el.vtype.value;
 
     /* 结果表 */
     var h = '';
@@ -4472,8 +4478,9 @@ function computeConnectingTraverse(cfg) {
        以后复核就不知道当时量的是什么。平距模式不加列，保持原结构。 */
     var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
     /* 列名带口径：同一个数字 30，在竖直角下和天顶距下差 60°，
-       导出文件自己得说清按哪种读的，否则复核必错。 */
-    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
+       导出文件自己得说清按哪种读的，否则复核必错（按结果快照口径，防防抖竞态）。 */
+    var vtypeSnap = (lastRes && lastRes.vtype) ? lastRes.vtype : el.vtype.value;
+    var vLabel = '竖直读数(' + (vtypeSnap === 'zenith' ? '天顶距' : '竖直角') + ')';
     if (isLoop()) {
       lines.push((slopeCol
         ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
@@ -5421,7 +5428,7 @@ function computeConnectingTraverse(cfg) {
     var out = [];
     /* 斜距模式带「竖直读数」列与末列「斜距(m)」（现有列序不变），并附改平口径与算式 */
     var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
-    var isZen = el.vtype.value === 'zenith';
+    var isZen = ((lastRes && lastRes.vtype) ? lastRes.vtype : el.vtype.value) === 'zenith';
     var vLabel = '竖直读数(' + (isZen ? '天顶距' : '竖直角') + ')';
     var slopeInfoNote = slopeCol
       ? ('   竖直读数=' + (isZen ? '天顶距' : '竖直角') +
@@ -5521,7 +5528,7 @@ function computeConnectingTraverse(cfg) {
 </script>
 
 <footer class="copyright">
-  <span>导线计算器 v1.2.1</span>
+  <span>导线计算器 v1.3.0</span>
   <span>·</span>
   <span>© 2026 scrapfox149</span>
   <span>·</span>
