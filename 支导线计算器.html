@@ -1948,7 +1948,7 @@ function computeConnectingTraverse(cfg) {
     if (!cfgRows.length) {
       lastRes = null;
       renderResHead();
-      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? 11 : 7) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
+      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? (slope ? 12 : 11) : (slope ? 8 : 7)) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
       el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
       el.sumLen.textContent = '—'; el.sumX.textContent = '—';
       el.sumY.textContent = '—'; el.sumN.textContent = '—';
@@ -1967,7 +1967,7 @@ function computeConnectingTraverse(cfg) {
       if (pendRows.length) {
         lastRes = null;
         renderResHead();
-        el.resBody.innerHTML = '<tr><td colspan="11" style="color:#8a6200;text-align:center;padding:14px">'
+        el.resBody.innerHTML = '<tr><td colspan="' + (slope ? 12 : 11) + '" style="color:#8a6200;text-align:center;padding:14px">'
           + (isClosed() ? '闭合导线' : '附合导线') + '要整环填完才能平差：第 ' + pendRows.map(function (n) { return n + 1; }).join('、') + ' 行还没填完</td></tr>';
         el.sumLen.textContent = '—'; el.sumX.textContent = '—';
         el.sumY.textContent = '—'; el.sumN.textContent = '—';
@@ -2014,13 +2014,16 @@ function computeConnectingTraverse(cfg) {
     }
     lastRes = res;
     if (isConnecting()) adaptConnecting(res);
+    /* 记下"这批结果当时是按哪种距离口径算的"：导出判定用它，
+       而不是当前下拉——render 有 220ms 防抖，刚切完模式就点导出会新列配旧数据。 */
+    lastRes.distType = el.distType.value;
 
     /* 结果表 */
     var h = '';
     renderResHead();
     if (isLoop()) {
       if (!res.ok) {
-        h = '<tr><td colspan="11" style="color:var(--err);text-align:center;padding:12px">'
+        h = '<tr><td colspan="' + (slope ? 12 : 11) + '" style="color:var(--err);text-align:center;padding:12px">'
           + esc((res.errors || []).map(function (e) { return e.text; }).join('；')) + '</td></tr>';
       } else {
         for (var c = 0; c < res.rows.length; c++) {
@@ -2031,6 +2034,7 @@ function computeConnectingTraverse(cfg) {
             + '<td class="num">' + fmtSigned(o.vBeta, 1) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
             + '<td class="num">' + fx(o.dist) + '</td>'
+            + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
             + '<td class="num">' + fmtSigned(o.vdx, 4) + '</td>'
             + '<td class="num">' + fx(o.dy) + '</td>'
@@ -2040,7 +2044,7 @@ function computeConnectingTraverse(cfg) {
             + '</tr>';
         }
         h += '<tr class="startrow"><td><b>闭合检核</b></td>'
-          + '<td colspan="8" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
+          + '<td colspan="' + (slope ? 9 : 8) + '" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
           + '<td class="num">' + fx(res.endX) + '</td>'
           + '<td class="num">' + fx(res.endY) + '</td></tr>';
       }
@@ -2048,21 +2052,22 @@ function computeConnectingTraverse(cfg) {
       h += '<tr class="startrow">'
         + '<td><b>起算点</b></td>'
         + '<td class="num">' + (isFinite(C.parseAngle(el.a0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.a0.value, mode).deg) : '—') + '</td>'
-        + '<td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+        + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
         + '<td class="num">' + fx(num(el.x0.value)) + '</td>'
         + '<td class="num">' + fx(num(el.y0.value)) + '</td></tr>';
 
       for (var k = 0; k < res.rows.length; k++) {
         var o = res.rows[k];
         if (o.pending) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="6" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 7 : 6) + '" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
         } else if (o.bad) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="6" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 7 : 6) + '" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
         } else {
           h += '<tr>'
             + '<td>' + esc(o.id) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
             + '<td class="num">' + fx(o.dist) + '</td>'
+            + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
             + '<td class="num">' + fx(o.dy) + '</td>'
             + '<td class="num">' + fx(o.x) + '</td>'
@@ -2231,6 +2236,7 @@ function computeConnectingTraverse(cfg) {
   /* 结果表头：支导线 7 列 / 闭合导线 11 列 */
   function renderResHead() {
     if (!el.resHead) return;
+    var slope = el.distType.value === 'slope';
     if (isLoop()) {
       el.resHead.innerHTML = '<tr>'
         + '<th style="width:84px">点号</th>'
@@ -2238,6 +2244,7 @@ function computeConnectingTraverse(cfg) {
         + '<th class="num">vβ（″）</th>'
         + '<th class="num">方位角 α</th>'
         + '<th class="num">边长（m）</th>'
+        + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">ΔX（m）</th>'
         + '<th class="num">vΔx（m）</th>'
         + '<th class="num">ΔY（m）</th>'
@@ -2250,6 +2257,7 @@ function computeConnectingTraverse(cfg) {
         + '<th style="width:96px">点号</th>'
         + '<th class="num">方位角 α</th>'
         + '<th class="num">边长（m）</th>'
+        + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">X 增量 ΔX（m）</th>'
         + '<th class="num">Y 增量 ΔY（m）</th>'
         + '<th class="num">X 坐标·北（m）</th>'
@@ -3008,7 +3016,7 @@ function computeConnectingTraverse(cfg) {
     var lines = [];
     /* 斜距模式多一列「竖直读数」：平距是算出来的，原始竖直读数不跟着走，
        以后复核就不知道当时量的是什么。平距模式不加列，保持原结构。 */
-    var slopeCol = el.distType.value === 'slope';
+    var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
     /* 列名带口径：同一个数字 30，在竖直角下和天顶距下差 60°，
        导出文件自己得说清按哪种读的，否则复核必错。 */
     var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
@@ -3414,11 +3422,12 @@ function computeConnectingTraverse(cfg) {
     const rowCount = rows.length;
     let maxCols = 1;
     for (let r = 0; r < rowCount; r++) { if (Array.isArray(rows[r]) && rows[r].length > maxCols) maxCols = rows[r].length; }
+    /* 合计行不一定在最后一行：闭合/附合表尾还有「平差方法」等说明行。
+       所以从底部往上扫最多 12 行找「合计」，而不是"第一个非空行不是合计就放弃"。 */
     let totalRowIndex = -1;
-    for (let r = rowCount - 1; r > headerRowIndex; r--) {
+    for (let r = rowCount - 1; r > headerRowIndex && r >= rowCount - 12; r--) {
       const row = Array.isArray(rows[r]) ? rows[r] : [];
-      const hasContent = row.some(v => v !== null && v !== undefined && String(v).trim() !== '');
-      if (hasContent) { if (String(row[0] === null || row[0] === undefined ? '' : row[0]).trim() === '合计') totalRowIndex = r; break; }
+      if (String(row[0] === null || row[0] === undefined ? '' : row[0]).trim() === '合计') { totalRowIndex = r; break; }
     }
     const ssMap = new Map(); const ssList = []; let ssTotalCount = 0;
     function addSharedString(text) {
@@ -3934,7 +3943,7 @@ function computeConnectingTraverse(cfg) {
     var a0deg = C.parseAngle(el.a0.value, mode).deg;
     var out = [];
     /* 斜距模式带「竖直读数」列（与 CSV 同口径）；平距模式列结构不变 */
-    var slopeCol = el.distType.value === 'slope';
+    var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
     var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
     if (isLoop()) {
       if (!res.ok) return null;
@@ -3943,7 +3952,8 @@ function computeConnectingTraverse(cfg) {
                 '   起始边方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—') +
                 (isConnecting() ? '   终点 X=' + fx(num(el.endX.value)) + '   Y=' + fx(num(el.endY.value)) +
                   '   终止边方位角=' + (isFinite(C.parseAngle(el.endA0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.endA0.value, mode).deg) : '—') : '') +
-                '   等级=' + normState.closedLevel]);
+                '   等级=' + normState.closedLevel +
+                '   距离=平距' + (slopeCol ? '   竖直读数=' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') : '')]);
       out.push([(document.getElementById('basis').textContent || '').trim()]);
       out.push([]);
       out.push(slopeCol
@@ -3970,7 +3980,8 @@ function computeConnectingTraverse(cfg) {
     }
     out.push(['支导线计算成果表']);
     out.push(['起算点 X=' + fx(num(el.x0.value)) + '   Y=' + fx(num(el.y0.value)) +
-              '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—')]);
+              '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—') +
+              '   距离=平距' + (slopeCol ? '   竖直读数=' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') : '')]);
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
     out.push(slopeCol
@@ -3999,7 +4010,9 @@ function computeConnectingTraverse(cfg) {
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
       /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 3，闭合/附合下标 6） */
-      var xlsOpts = (el.distType.value === 'slope')
+      /* 与 CSV 同口径：按"这批结果当时的距离类型"判定，不按当前下拉 */
+      var slopeNow = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
+      var xlsOpts = slopeNow
         ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 3] }
         : null;
       downloadXlsx(rows2, name, xlsOpts);
