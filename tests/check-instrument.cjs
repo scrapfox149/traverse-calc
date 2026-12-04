@@ -117,5 +117,65 @@ t('空表返回空数组', Array.isArray(e) && e.length === 0);
 e = C.estimateErrors(null, 0.5, 0.6, 0, 1);
 t('null 输入返回空数组不崩', Array.isArray(e) && e.length === 0);
 
+/* ---- 4. 内置 10 款锁定 + 「我的仪器」校验 ---- */
+const BUILTIN_SNAPSHOT = [
+  ['leica-ts60', '徕卡 TS60（0.5″ / 0.6mm+1ppm）', 0.5, 0.6, 1, 'Leica Nova TS60 官方 Datasheet（棱镜精测，ISO 17123-3/4）'],
+  ['trimble-s9-hp', '天宝 Trimble S9 HP 0.5″（0.5″ / 0.8mm+1ppm）', 0.5, 0.8, 1, 'Trimble S9 HP 官方 Datasheet（DR HP，标准棱镜）'],
+  ['leica-ts16-1', '徕卡 TS16 / TS07 1″（1″ / 1mm+1.5ppm）', 1, 1, 1.5, 'Leica TS16 / FlexLine TS07 官方 Datasheet（棱镜精测，ISO 17123-3/4）'],
+  ['trimble-s7-1', '天宝 Trimble S7 / S5 1″（1″ / 1mm+2ppm）', 1, 1, 2, 'Trimble S7 / S5 官方 Datasheet（DR Plus，标准棱镜）'],
+  ['topcon-gt1201', '拓普康 GT-1201 / 索佳 iX-1201（1″ / 1mm+2ppm）', 1, 1, 2, 'Topcon GT-1200 / Sokkia iX-1200 官方 Datasheet（棱镜精测）'],
+  ['leica-ts07-2', '徕卡 TS07 / TS03 2″（2″ / 1mm+1.5ppm）', 2, 1, 1.5, 'Leica FlexLine TS07 / TS03 官方 Datasheet（棱镜精测，ISO 17123-3/4）'],
+  ['topcon-gm52', '拓普康 GM-52（2″ / 1.5mm+2ppm）', 2, 1.5, 2, 'Topcon GM-50 系列官方 Datasheet（标准棱镜）'],
+  ['south-nts362r', '南方 NTS-362R / NTS-332R（2″ / 2mm+2ppm）', 2, 2, 2, '南方测绘 southinstrument.com 官方规格（棱镜精测）'],
+  ['hitarget-zts420r', '中海达 ZTS-420R / HTS-521L10（2″ / 2mm+2ppm）', 2, 2, 2, '中海达 hi-target.com.cn 官方规格（标准棱镜）'],
+  ['topcon-gm55', '拓普康 GM-55（5″ / 1.5mm+2ppm）', 5, 1.5, 2, 'Topcon GM-50 系列官方 Datasheet（标准棱镜）']
+];
+t('内置 10 款数据一字未改（id/name/数值/source 全锁定）',
+  models.length === BUILTIN_SNAPSHOT.length && BUILTIN_SNAPSHOT.every((exp, idx) => {
+    const cur = models[idx];
+    return cur.id === exp[0] && cur.name === exp[1] && cur.mb === exp[2] &&
+      cur.msA === exp[3] && cur.msB === exp[4] && cur.verified === true && cur.source === exp[5];
+  }),
+  models);
+
+const uOk = C.validateUserInstrument({ name: '本单位 TS15 2″', mb: '2', msA: '1', msB: '1.5' }, []);
+const builtinKeys = Object.keys(list[0]).sort().join(',');
+t('我的仪器：合法条目通过校验且结构与内置逐键同形',
+  uOk.ok === true && uOk.item !== null &&
+  Object.keys(uOk.item).sort().join(',') === builtinKeys &&
+  uOk.item.verified === false && uOk.item.source === '用户自定，非厂家标称' &&
+  uOk.item.mb === 2 && uOk.item.msA === 1 && uOk.item.msB === 1.5 &&
+  Object.values(uOk.item).every(v => v !== undefined),
+  uOk);
+
+t('我的仪器：三值允许为 0', C.validateUserInstrument({ name: '理想仪器', mb: 0, msA: 0, msB: 0 }, []).ok === true);
+t('我的仪器：空名/空白名拒绝',
+  C.validateUserInstrument({ name: '', mb: 1, msA: 1, msB: 1 }, []).ok === false &&
+  C.validateUserInstrument({ name: '   ', mb: 1, msA: 1, msB: 1 }, []).ok === false);
+t('我的仪器：与内置重名拒绝',
+  C.validateUserInstrument({ name: '徕卡 TS60（0.5″ / 0.6mm+1ppm）', mb: 0.5, msA: 0.6, msB: 1 }, []).ok === false);
+t('我的仪器：与现有我的仪器重名拒绝',
+  C.validateUserInstrument({ name: '本单位 TS15 2″', mb: 2, msA: 1, msB: 1.5 }, [uOk.item]).ok === false);
+t('我的仪器：编辑自身时允许保留原名',
+  C.validateUserInstrument({ id: uOk.item.id, name: '本单位 TS15 2″', mb: 2, msA: 1.2, msB: 1.5 }, [uOk.item], uOk.item.id).ok === true);
+t('我的仪器：负值或非数字拒绝',
+  C.validateUserInstrument({ name: 'A', mb: -1, msA: 1, msB: 1 }, []).ok === false &&
+  C.validateUserInstrument({ name: 'A', mb: 1, msA: -0.1, msB: 1 }, []).ok === false &&
+  C.validateUserInstrument({ name: 'A', mb: 1, msA: 1, msB: -2 }, []).ok === false &&
+  C.validateUserInstrument({ name: 'A', mb: 'abc', msA: 1, msB: 1 }, []).ok === false);
+t('sanitizeUserInstruments：旧存档缺失字段回落空数组',
+  JSON.stringify(C.sanitizeUserInstruments(undefined)) === '[]' &&
+  JSON.stringify(C.sanitizeUserInstruments(null)) === '[]' &&
+  JSON.stringify(C.sanitizeUserInstruments('bad')) === '[]');
+const sanitized = C.sanitizeUserInstruments([
+  { id: 'u-1', name: '自定A', mb: 2, msA: 1, msB: 1.5 },
+  { id: 'u-2', name: '自定A', mb: 3, msA: 2, msB: 2 },
+  { id: 'u-3', name: '负值项', mb: -1, msA: 1, msB: 1 },
+  { id: 'leica-ts60', name: '撞内置ID', mb: 1, msA: 1, msB: 1 }
+]);
+t('sanitizeUserInstruments：过滤非法/重名并重分配冲突内置 ID',
+  sanitized.length === 2 && sanitized[0].id === 'u-1' && sanitized[1].id !== 'leica-ts60',
+  sanitized);
+
 console.log('合计 ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

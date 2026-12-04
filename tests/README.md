@@ -1,6 +1,6 @@
 # 导线计算器 · 回归测试
 
-改完 `../支导线计算器.html` 后，从这里跑一遍。**19 个 `check-*.cjs` 脚本全绿才算没改坏。**
+改完 `../支导线计算器.html` 后，从这里跑一遍。**21 个 `check-*.cjs` 脚本全绿才算没改坏。**
 
 ## 怎么跑
 
@@ -10,7 +10,7 @@ cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-## 每个测什么（19 个 `check-*.cjs`）
+## 每个测什么（21 个 `check-*.cjs`）
 
 | 文件 | 规模 | 覆盖 |
 |---|---|---|
@@ -30,8 +30,10 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-edge.cjs` | 19 项 | 边界与精度：跨 0/360、大坐标与 1e8 级坐标平移精度、n=2 附合、竖直角边界、零误差无 -0、0°/360° 掉头角 |
 | `check-review.cjs` | 11 项 | v1.2.1 终审复审修复锁定（外角环 `theoryBeta`、附合限差、`Math.floor` 相对闭合差、附合 warnings、支导线天顶距与角度范围、末尾空行、内部负号等） |
 | `check-import.cjs` | 25 项 | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、无表头兜底、疑似竖直角防护、端到端改平 |
-| `check-export-vangle.cjs` | 8 项 | 支导线导出数据：斜距结果行保留原始竖直读数（竖直角/天顶距不被换算）、平距模式为空、多行不串行、坏行不崩 |
-| `check-export-loop-vangle.cjs` | 14 项 | 闭合/附合导出数据：斜距结果行保留原始竖直读数（含天顶距原值）、附合末站无边置空、平距模式为空、多行不串行 |
+| `check-export-vangle.cjs` | 12 项 | 支导线导出数据：斜距结果行保留原始斜距（`slopeDist`）与原始竖直读数（竖直角/天顶距不被换算）、平距模式为空、多行不串行、坏行不崩 |
+| `check-export-loop-vangle.cjs` | 18 项 | 闭合/附合导出数据：斜距结果行保留原始斜距与竖直读数（含天顶距原值）、附合末站无边置空、平距模式为空、多行不串行 |
+| `check-instrument.cjs` | 37 项 | 常用仪器 10 款内置预设锁定 + 测距比例误差（`mS = a + b·D`）误差传算（原 27 项）+ 「我的仪器」校验与清洗（10 项） |
+| `check-ui-instrument.cjs` | 36 项 | 零依赖 DOM 桩 UI 回归：`restoreInstrumentState`、`syncInstByInputs`、`buildExportRows`/CSV/XLSX 斜距列与附合末站空格、「我的仪器」三处持久化、K 统一 floor、m0 提示与唯一 footer |
 | `check-dom.cjs` | 静态检查 | `$()` 引用的 id 均存在、无重复 id、两段 `<script>` 语法检查、关键函数存在、UI 调 core 未重复传 `vangleType` |
 
 ## 单独脚本：`verify-seg.cjs`

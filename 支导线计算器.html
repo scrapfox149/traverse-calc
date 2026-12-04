@@ -85,10 +85,18 @@
   .cstt em{font-style:normal;font-weight:400;color:var(--sub);font-size:11.5px;margin-left:6px}
   .nbtn-sm{padding:5px 10px;font-size:12.5px}
   .cstlist:empty::after{content:"还没有自定限值项";display:block;font-size:12px;color:#9aa8b8;margin-top:8px}
-  .cstitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:5px}
+  .uinst-list:empty::after{content:"还没有我的仪器";display:block;font-size:12px;color:#9aa8b8;margin-top:8px}
+  .cstitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:5px;flex-wrap:wrap}
   .cstitem .nm{font-weight:600}
   .cstitem .cond{color:var(--sub)}
   .cstitem .del{margin-left:auto;cursor:pointer;color:var(--err);border:none;background:none;font:inherit;font-size:12px;padding:0 4px}
+  .cstitem .uacts{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .cstitem .uacts button{cursor:pointer;border:none;background:none;font:inherit;font-size:12px;padding:0 4px}
+  .cstitem .uacts .use-btn{color:var(--ok)}
+  .cstitem .uacts .edit-btn{color:var(--accent)}
+  .cstitem .uacts .del-btn{color:var(--err)}
+  .uinst-actions{display:flex;gap:6px;align-items:flex-end;flex:none}
+  .uinst-err{color:var(--err);font-size:12px;margin-top:6px}
   .cstform{margin-top:10px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:7px}
   .cstbtns{display:flex;gap:8px}
   .chkline{display:flex;align-items:center;gap:7px;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
@@ -196,8 +204,8 @@
 <div class="wrap">
 
   <header>
-    <h1>导线计算器<span class="tag">工程测量 · 支导线 / 闭合导线</span></h1>
-    <p>已知点 + 方向 + 观测角与边长 → 支导线逐点推算、闭合导线闭合差检核与近似平差。数据边填边算，刷新不丢。</p>
+    <h1>导线计算器<span class="tag">工程测量 · 支导线 / 闭合导线 / 附合导线</span></h1>
+    <p>已知点 + 方向 + 观测角与边长 → 支导线逐点推算、闭合与附合导线闭合差检核与近似平差。数据边填边算，刷新不丢。</p>
   </header>
 
   <!-- ========== 规范与限差（最上面：先定依据，再算数） ========== -->
@@ -477,11 +485,15 @@
     <details id="errBox">
       <summary>精度估算（可选）：按测角、测距中误差推算每个点的点位中误差</summary>
       <div class="body">
-        <div class="unitrow" style="margin:0 0 9px">
-          <label class="fld" style="flex:1 1 300px"><span>常用仪器（标准棱镜标称值，可改）</span>
+        <div class="unitrow" style="margin:0 0 9px;align-items:flex-end">
+          <label class="fld" style="flex:1 1 300px"><span>常用仪器（标准棱镜标称值 / 我的仪器，可改）</span>
             <select id="instSel" autocomplete="off"></select>
           </label>
-          <label class="fld" style="flex:0 0 180px"><span>起始点坐标中误差 m<sub>0</sub>（mm）</span>
+          <div class="uinst-actions" id="uInstSelActs" hidden>
+            <button type="button" class="nbtn nbtn-sm" id="uInstEditSel">编辑</button>
+            <button type="button" class="nbtn nbtn-sm" id="uInstDelSel" style="color:var(--err)">删除</button>
+          </div>
+          <label class="fld" style="flex:0 1 260px"><span>起始点坐标分量中误差（每个方向）m<sub>0</sub>（mm）</span>
             <input id="m0" inputmode="decimal" value="0" autocomplete="off">
           </label>
         </div>
@@ -510,8 +522,39 @@
             <tbody id="errBody"><tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr></tbody>
           </table>
         </div>
+        <p id="m0Warn" hidden style="margin:6px 0 0;color:#8a6200;font-size:12px">未计起算方位角误差；后视边较短时它可能是主要误差源</p>
+        <div class="cstbox" style="margin-top:10px">
+          <div class="csthead">
+            <span class="cstt">我的仪器 <em>用户自定，非厂家标称</em></span>
+            <button type="button" class="nbtn nbtn-sm" id="uInstAdd">＋ 新增我的仪器</button>
+          </div>
+          <div class="uinst-list" id="uInstList"></div>
+          <div class="cstform" id="uInstForm" hidden>
+            <div class="grid3">
+              <label class="fld"><span>仪器名称（不与内置重名）</span>
+                <input id="uInstName" autocomplete="off" placeholder="如：本单位 TS15 2″">
+              </label>
+              <label class="fld"><span>测角中误差 m<sub>β</sub>（″）</span>
+                <input id="uInstMb" inputmode="decimal" autocomplete="off" placeholder="如 2">
+              </label>
+              <label class="fld"><span>测距固定误差 a（mm）</span>
+                <input id="uInstMsA" inputmode="decimal" autocomplete="off" placeholder="如 1">
+              </label>
+              <label class="fld"><span>测距比例误差 b（ppm）</span>
+                <input id="uInstMsB" inputmode="decimal" autocomplete="off" placeholder="如 1.5">
+              </label>
+              <div class="fld"><span>&nbsp;</span>
+                <div class="cstbtns">
+                  <button type="button" class="nbtn nbtn-sm" id="uInstSave">添加</button>
+                  <button type="button" class="nbtn nbtn-sm" id="uInstCancel">取消</button>
+                </div>
+              </div>
+            </div>
+            <div class="uinst-err" id="uInstErr" hidden></div>
+          </div>
+        </div>
         <p style="margin-top:8px;color:#657585">
-          支导线没有闭合条件可以检核，误差只能靠传算估计。规范一般限制支导线不超过 2~3 条边，原因就在这里。
+          支导线没有闭合条件可以检核，误差只能靠传算估计。规范一般限制支导线不超过 3~4 条边，原因就在这里。
         </p>
       </div>
     </details>
@@ -598,10 +641,6 @@
       </div>
     </details>
   </section>
-
-  <footer>
-    单文件网页 · 双击即用 · 数据只存在本机浏览器里，不上传
-  </footer>
 </div>
 
 <script id="core">
@@ -796,7 +835,9 @@
         res.rows.push({ id: r.id, bad: true, msg: r.distReason || '边长无效' });
         continue;
       }
+      var rawSlope = null;
       if (cfg.distType === 'slope') {
+        rawSlope = S;
         var V = numStrict(r.vangle);
         if (!isFinite(V)) {
           res.ok = false; broken = true;
@@ -832,7 +873,7 @@
       cum += S;
       res.rows.push({
         id: r.id, bad: false, alpha: alpha, alphaBack: alphaBack, beta: beta,
-        dist: S, dx: dx, dy: dy, x: X + X0, y: Y + Y0, cumDist: cum,
+        dist: S, slopeDist: rawSlope, dx: dx, dy: dy, x: X + X0, y: Y + Y0, cumDist: cum,
         vRaw: (r.vRaw == null ? '' : r.vRaw),   /* 原始竖直读数（竖直角或天顶距原样），导出用 */
       });
 
@@ -859,6 +900,69 @@
     { id: 'topcon-gm55', name: '拓普康 GM-55（5″ / 1.5mm+2ppm）', mb: 5, msA: 1.5, msB: 2, verified: true, source: 'Topcon GM-50 系列官方 Datasheet（标准棱镜）' },
     { id: 'custom', name: '自定义（手填下方三项仪器误差）', mb: null, msA: null, msB: null, verified: false, source: null }
   ];
+
+  var USER_INST_SOURCE = '用户自定，非厂家标称';
+  function isBuiltinInstrumentId(id) {
+    for (var i = 0; i < INSTRUMENTS.length; i++) if (INSTRUMENTS[i].id === id) return true;
+    return false;
+  }
+  function validateUserInstrument(raw, existingList, editingId) {
+    if (!raw || typeof raw !== 'object') return { ok: false, msg: '仪器配置对象无效', item: null };
+    var name = String(raw.name == null ? '' : raw.name).trim();
+    if (!name) return { ok: false, msg: '仪器名称不能为空', item: null };
+    var low = name.toLowerCase();
+    for (var i = 0; i < INSTRUMENTS.length; i++) {
+      if (String(INSTRUMENTS[i].name || '').trim().toLowerCase() === low) {
+        return { ok: false, msg: '仪器名称不能与内置仪器重名', item: null };
+      }
+    }
+    var list = Array.isArray(existingList) ? existingList : [];
+    for (var j = 0; j < list.length; j++) {
+      var u = list[j];
+      if (!u || (editingId && u.id === editingId)) continue;
+      if (String(u.name == null ? '' : u.name).trim().toLowerCase() === low) {
+        return { ok: false, msg: '我的仪器里已有同名条目', item: null };
+      }
+    }
+    var mb = numStrict(raw.mb);
+    var msA = numStrict(raw.msA);
+    var msB = numStrict(raw.msB);
+    if (!isFinite(mb) || mb < 0) return { ok: false, msg: '测角中误差 mβ 必须是 ≥ 0 的数字', item: null };
+    if (!isFinite(msA) || msA < 0) return { ok: false, msg: '测距固定误差 a 必须是 ≥ 0 的数字', item: null };
+    if (!isFinite(msB) || msB < 0) return { ok: false, msg: '测距比例误差 b 必须是 ≥ 0 的数字', item: null };
+
+    var id = (typeof raw.id === 'string' && raw.id.trim() && !isBuiltinInstrumentId(raw.id.trim()))
+      ? raw.id.trim()
+      : ('user-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
+    return {
+      ok: true,
+      msg: '',
+      item: {
+        id: id,
+        name: name,
+        mb: mb,
+        msA: msA,
+        msB: msB,
+        verified: false,
+        source: USER_INST_SOURCE
+      }
+    };
+  }
+  function sanitizeUserInstruments(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [], usedIds = {};
+    for (var i = 0; i < list.length; i++) {
+      var v = validateUserInstrument(list[i], out, null);
+      if (!v.ok || !v.item) continue;
+      var it = v.item;
+      if (usedIds[it.id]) {
+        it.id = 'user-' + i + '-' + Math.random().toString(36).slice(2, 6);
+      }
+      usedIds[it.id] = true;
+      out.push(it);
+    }
+    return out;
+  }
 
   function estimateErrors(res, mb, ms, m0, mppm){
     var out = [];
@@ -1267,7 +1371,7 @@
     }
 
     var s = cfg.angleType === 'right' ? -1 : 1;
-    var beta = [], dist = [], i;
+    var beta = [], dist = [], slopeDist = [], i;
     for (i = 0; i < n; i++) {
       var r = cfg.rows[i] || {};
       var b = (typeof r.beta === 'number') ? r.beta : numStrict(r.beta);
@@ -1282,24 +1386,28 @@
         res.ok = false;
         res.errors.push({ row: i, text: r.distReason || ('第 ' + (i + 1) + ' 行边长必须大于 0') });
         dist.push(NaN);
+        slopeDist.push(null);
         continue;
       }
+      var rawSlope = null;
       if (cfg.distType === 'slope') {
+        rawSlope = S;
         var V = (typeof r.vangle === 'number') ? r.vangle : numStrict(r.vangle);
         if (!isFinite(V)) {
           res.ok = false;
           res.errors.push({ row: i, text: '斜距模式下竖直角不能空' });
-          dist.push(NaN); continue;
+          dist.push(NaN); slopeDist.push(null); continue;
         }
         if (cfg.vangleType === 'zenith') V = 90 - V;
         if (Math.abs(V) >= 89.99995) {
           res.ok = false;
           res.errors.push({ row: i, text: '竖直角绝对值接近 90°，改平后平距趋近 0' });
-          dist.push(NaN); continue;
+          dist.push(NaN); slopeDist.push(null); continue;
         }
         S = S * Math.cos(V * D2R);
       }
       dist.push(S);
+      slopeDist.push(rawSlope);
     }
     if (!res.ok) return res;
 
@@ -1383,6 +1491,7 @@
         beta: beta[i], vBeta: vBetaSec[i], betaAdj: betaAdj[i],
         alpha: alpha[i],
         dist: dist[i],
+        slopeDist: slopeDist[i],
         vRaw: (cfg.distType === 'slope' && cfg.rows[i].vRaw != null) ? cfg.rows[i].vRaw : '',
         dx: dx[i], dy: dy[i], vdx: vdx[i], vdy: vdy[i],
         dxAdj: dxAdj[i], dyAdj: dyAdj[i],
@@ -1545,7 +1654,7 @@ function computeConnectingTraverse(cfg) {
   function toStrictNumber(v) { if (typeof v === 'boolean' || isBlank(v)) return NaN; if (typeof v === 'number') return isFinite(v) ? v : NaN; if (typeof v === 'string') { var t = v.replace(/^\s+|\s+$/g, ''); if (t === '') return NaN; var n = Number(t); return isFinite(n) ? n : NaN; } return NaN; }
   function norm360(deg) { var r = deg % 360; if (r < 0) r += 360; if (r >= 360 || r === 0) r = 0; return r; }
   function wrap180(deg) { var r = (((deg + 180) % 360) + 360) % 360 - 180; if (r === -180) r = 180; return r === 0 ? 0 : r; }
-  function makeEmptyRow(rawRow) { return { id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '', beta: null, vBeta: null, alpha: null, dist: null, vRaw: '', dx: null, vdx: null, dy: null, vdy: null, x: null, y: null, bad: false, pending: false, msg: '' }; }
+  function makeEmptyRow(rawRow) { return { id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '', beta: null, vBeta: null, alpha: null, dist: null, slopeDist: null, vRaw: '', dx: null, vdx: null, dy: null, vdy: null, x: null, y: null, bad: false, pending: false, msg: '' }; }
   function appendMsg(rowObj, text) { rowObj.msg = rowObj.msg ? rowObj.msg + '；' + text : text; }
   var res = { ok: false, type: 'connecting', rows: [], sumD: null, fx: null, fy: null, f: null, K: null, wBeta: null, angleCount: 0, edgeCount: 0, wBetaAfter: null, methodNote: METHOD_NOTE, errors: [], warnings: [] };
   if (!cfg || typeof cfg !== 'object') { res.errors.push({ row: -1, text: '配置对象 cfg 无效' }); return res; }
@@ -1590,13 +1699,13 @@ function computeConnectingTraverse(cfg) {
     else if (betaVal < 0 || betaVal > 360) { outRow.bad = true; appendMsg(outRow, '观测角 beta 必须在 0~360° 之间'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行观测角超出 0~360°' }); }
     else outRow.beta = betaVal;
     betas.push(betaVal);
-    if (isLast) { if (!isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '末行 dist 必须为空'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行作为终点站不应填写 dist' }); } outRow.dist = null; outRow.vRaw = ''; }
+    if (isLast) { if (!isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '末行 dist 必须为空'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行作为终点站不应填写 dist' }); } outRow.dist = null; outRow.slopeDist = null; outRow.vRaw = ''; }
     else {
       if (isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '缺少出边距离'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行缺少 dist' }); dists.push(NaN); }
       else { var dRaw = toStrictNumber(rawRow.dist);
         if (!isFinite(dRaw) || dRaw <= 0) { outRow.bad = true; appendMsg(outRow, '边长必须大于 0'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行边长无效' }); dists.push(NaN); }
-        else if (distType === 'slope') { var vv = toStrictNumber(rawRow.vangle); if (cfg.vangleType === 'zenith') vv = 90 - vv; if (!isFinite(vv) || Math.abs(vv) >= 89.99995) { outRow.bad = true; appendMsg(outRow, '竖直角无效或接近 ±90°（改平后平距趋近 0）'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行竖直角无效或接近 ±90°' }); dists.push(NaN); } else { var hd = dRaw * Math.cos(vv * DEG2RAD); if (!isFinite(hd) || hd <= 0) { outRow.bad = true; appendMsg(outRow, '斜距改平后平距无效'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行改平后平距 <= 0' }); dists.push(NaN); } else { outRow.dist = hd; outRow.vRaw = (rawRow.vRaw == null ? '' : rawRow.vRaw); dists.push(hd); } } }
-        else { outRow.dist = dRaw; outRow.vRaw = ''; dists.push(dRaw); }
+        else if (distType === 'slope') { var vv = toStrictNumber(rawRow.vangle); if (cfg.vangleType === 'zenith') vv = 90 - vv; if (!isFinite(vv) || Math.abs(vv) >= 89.99995) { outRow.bad = true; appendMsg(outRow, '竖直角无效或接近 ±90°（改平后平距趋近 0）'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行竖直角无效或接近 ±90°' }); dists.push(NaN); } else { var hd = dRaw * Math.cos(vv * DEG2RAD); if (!isFinite(hd) || hd <= 0) { outRow.bad = true; appendMsg(outRow, '斜距改平后平距无效'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行改平后平距 <= 0' }); dists.push(NaN); } else { outRow.dist = hd; outRow.slopeDist = dRaw; outRow.vRaw = (rawRow.vRaw == null ? '' : rawRow.vRaw); dists.push(hd); } } }
+        else { outRow.dist = dRaw; outRow.slopeDist = null; outRow.vRaw = ''; dists.push(dRaw); }
       }
     }
   }
@@ -1804,6 +1913,8 @@ function computeConnectingTraverse(cfg) {
     computeTraverse: computeTraverse,
     estimateErrors: estimateErrors,
     INSTRUMENTS: INSTRUMENTS,
+    validateUserInstrument: validateUserInstrument,
+    sanitizeUserInstruments: sanitizeUserInstruments,
     checkLimits: checkLimits,
     computeClosedTraverse: computeClosedTraverse,
     checkClosedLimits: checkClosedLimits,
@@ -1837,7 +1948,11 @@ function computeConnectingTraverse(cfg) {
     importBtn: $('importBtn'), importFile: $('importFile'), saveProject: $('saveProject'),
     obsBody: $('obsBody'), resBody: $('resBody'), msg: $('msg'),
     mb: $('mb'), ms: $('ms'), m0: $('m0'), mppm: $('mppm'),
-    instSel: $('instSel'), instNote: $('instNote'), errBody: $('errBody'),
+    instSel: $('instSel'), instNote: $('instNote'), errBody: $('errBody'), m0Warn: $('m0Warn'),
+    uInstSelActs: $('uInstSelActs'), uInstEditSel: $('uInstEditSel'), uInstDelSel: $('uInstDelSel'),
+    uInstAdd: $('uInstAdd'), uInstList: $('uInstList'), uInstForm: $('uInstForm'),
+    uInstName: $('uInstName'), uInstMb: $('uInstMb'), uInstMsA: $('uInstMsA'), uInstMsB: $('uInstMsB'),
+    uInstSave: $('uInstSave'), uInstCancel: $('uInstCancel'), uInstErr: $('uInstErr'),
     sumLen: $('sumLen'), sumX: $('sumX'), sumY: $('sumY'), sumN: $('sumN'),
     basis: $('basis'), limits: $('limits'),
     normSel: $('normSel'), scaleSel: $('scaleSel'), normNote: $('normNote'),
@@ -1886,32 +2001,193 @@ function computeConnectingTraverse(cfg) {
     return { id: String(seq++), angle: '', dist: '', zenith: '' };
   }
 
-  /* ---------- 常用仪器预设（精度估算用） ----------
+  /* ---------- 常用仪器预设 + 我的仪器（精度估算用） ----------
      选一个就把 mβ / 测距固定误差 a / 比例误差 b 填进去，仍可手改。
      手改任一项后自动切回「自定义」，防止刷新时用预设覆盖手填值。 */
+  var userInstruments = [];
+  var editingInstId = null;
+  var INST_SPEC_HINT = '下拉是厂家标称单方向标准差（ISO 17123-3）；一测回 mβ ≈ 1.41× 标称，n 测回再 ÷√n；未计对中与目标偏心；取厂家最精棱镜测距模式';
+
+  function findUserInstrument(id) {
+    for (var i = 0; i < userInstruments.length; i++) if (userInstruments[i].id === id) return userInstruments[i];
+    return null;
+  }
   function findInstrument(id) {
     var list = C.INSTRUMENTS;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    return null;
+    return findUserInstrument(id);
+  }
+  function syncUserInstActions() {
+    if (!el.uInstSelActs) return;
+    el.uInstSelActs.hidden = !findUserInstrument(el.instSel ? el.instSel.value : '');
   }
   function updateInstNote(id) {
+    syncUserInstActions();
     if (!el.instNote) return;
-    var t = findInstrument(id);
-    if (!t || t.mb == null) {
-      el.instNote.textContent = '自定义：下方三项仪器误差手填（单位：″ / mm / ppm），现场以仪器检定证书为准';
+    var u = findUserInstrument(id);
+    if (u) {
+      el.instNote.textContent = '用户自定，非厂家标称；现场以仪器检定证书为准。说明：' + INST_SPEC_HINT;
       return;
     }
-    el.instNote.textContent = (t.source ? t.source : '厂家标称值') + '；免棱镜精度更低，现场以仪器检定证书为准';
+    var t = findInstrument(id);
+    if (!t || t.mb == null) {
+      el.instNote.textContent = '自定义：下方三项仪器误差手填（单位：″ / mm / ppm），现场以仪器检定证书为准。说明：' + INST_SPEC_HINT;
+      return;
+    }
+    el.instNote.textContent = (t.source ? t.source : '厂家标称值') + '；' + INST_SPEC_HINT + '；免棱镜精度更低，现场以仪器检定证书为准';
   }
   function renderInstruments() {
     var box = el.instSel;
     if (!box) return;
-    var opts = [];
+    var prev = box.value;
+    var builtinOpts = [];
+    var customOpt = '';
     for (var i = 0; i < C.INSTRUMENTS.length; i++) {
       var it = C.INSTRUMENTS[i];
-      opts.push('<option value="' + it.id + '">' + esc(it.name) + '</option>');
+      var opt = '<option value="' + esc(it.id) + '">' + esc(it.name) + '</option>';
+      if (it.id === 'custom') customOpt = opt;
+      else builtinOpts.push(opt);
     }
-    box.innerHTML = opts.join('');
+    var userOpts = [];
+    for (var j = 0; j < userInstruments.length; j++) {
+      var u = userInstruments[j];
+      var lbl = u.name + '（' + u.mb + '″ / ' + u.msA + 'mm+' + u.msB + 'ppm · 用户自定）';
+      userOpts.push('<option value="' + esc(u.id) + '">' + esc(lbl) + '</option>');
+    }
+    box.innerHTML =
+      '<optgroup label="内置仪器（10 款）">' + builtinOpts.join('') + '</optgroup>' +
+      '<optgroup label="我的仪器（用户自定，非厂家标称）">' + userOpts.join('') + '</optgroup>' +
+      '<optgroup label="自定义（手填）">' + customOpt + '</optgroup>';
+    if (prev && findInstrument(prev)) box.value = prev;
+    syncUserInstActions();
+  }
+  function setUserInstErr(msg) {
+    if (!el.uInstErr) return;
+    if (!msg) { el.uInstErr.hidden = true; el.uInstErr.textContent = ''; return; }
+    el.uInstErr.hidden = false;
+    el.uInstErr.textContent = msg;
+  }
+  function closeUserInstForm() {
+    editingInstId = null;
+    if (el.uInstForm) el.uInstForm.hidden = true;
+    if (el.uInstName) el.uInstName.value = '';
+    if (el.uInstMb) el.uInstMb.value = '';
+    if (el.uInstMsA) el.uInstMsA.value = '';
+    if (el.uInstMsB) el.uInstMsB.value = '';
+    if (el.uInstSave) el.uInstSave.textContent = '添加';
+    setUserInstErr('');
+  }
+  function openUserInstForm(item) {
+    if (!el.uInstForm) return;
+    setUserInstErr('');
+    if (item) {
+      editingInstId = item.id;
+      el.uInstName.value = item.name;
+      el.uInstMb.value = String(item.mb);
+      el.uInstMsA.value = String(item.msA);
+      el.uInstMsB.value = String(item.msB);
+      if (el.uInstSave) el.uInstSave.textContent = '保存修改';
+    } else {
+      editingInstId = null;
+      el.uInstName.value = '';
+      el.uInstMb.value = '';
+      el.uInstMsA.value = '';
+      el.uInstMsB.value = '';
+      if (el.uInstSave) el.uInstSave.textContent = '添加';
+    }
+    el.uInstForm.hidden = false;
+    if (el.uInstName && el.uInstName.focus) el.uInstName.focus();
+  }
+  function deleteUserInstrument(id) {
+    var idx = -1;
+    for (var i = 0; i < userInstruments.length; i++) if (userInstruments[i].id === id) { idx = i; break; }
+    if (idx < 0) return;
+    var wasSel = (el.instSel && el.instSel.value === id);
+    userInstruments.splice(idx, 1);
+    if (editingInstId === id) closeUserInstForm();
+    renderInstruments();
+    renderUserInstruments();
+    if (wasSel) {
+      el.instSel.value = 'custom';
+      updateInstNote('custom');
+    } else {
+      syncUserInstActions();
+    }
+    save();
+  }
+  function saveUserInstForm() {
+    var v = C.validateUserInstrument({
+      id: editingInstId,
+      name: el.uInstName ? el.uInstName.value : '',
+      mb: el.uInstMb ? el.uInstMb.value : '',
+      msA: el.uInstMsA ? el.uInstMsA.value : '',
+      msB: el.uInstMsB ? el.uInstMsB.value : ''
+    }, userInstruments, editingInstId);
+    if (!v.ok) { setUserInstErr(v.msg); return; }
+    var wasEditing = editingInstId;
+    var wasSel = wasEditing && el.instSel && el.instSel.value === wasEditing;
+    if (wasEditing) {
+      for (var i = 0; i < userInstruments.length; i++) {
+        if (userInstruments[i].id === wasEditing) { userInstruments[i] = v.item; break; }
+      }
+    } else {
+      userInstruments.push(v.item);
+    }
+    closeUserInstForm();
+    renderInstruments();
+    renderUserInstruments();
+    if (!wasEditing || wasSel) {
+      applyInstrument(v.item.id, false);
+    } else {
+      save();
+    }
+  }
+  function renderUserInstruments() {
+    var box = el.uInstList;
+    if (!box) return;
+    box.innerHTML = '';
+    userInstruments.forEach(function (u) {
+      var d = document.createElement('div');
+      d.className = 'cstitem';
+
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = u.name;
+
+      var cond = document.createElement('span');
+      cond.className = 'cond';
+      cond.textContent = u.mb + '″ / ' + u.msA + 'mm+' + u.msB + 'ppm（用户自定，非厂家标称）';
+
+      var acts = document.createElement('span');
+      acts.className = 'uacts';
+
+      var useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'use-btn';
+      useBtn.textContent = '选用';
+      useBtn.addEventListener('click', function () { applyInstrument(u.id, false); });
+
+      var editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'edit-btn';
+      editBtn.textContent = '编辑';
+      editBtn.addEventListener('click', function () { openUserInstForm(u); });
+
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'del-btn';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', function () { deleteUserInstrument(u.id); });
+
+      acts.appendChild(useBtn);
+      acts.appendChild(editBtn);
+      acts.appendChild(delBtn);
+
+      d.appendChild(nm);
+      d.appendChild(cond);
+      d.appendChild(acts);
+      box.appendChild(d);
+    });
   }
   function applyInstrument(id, silent) {
     var t = findInstrument(id);
@@ -2058,8 +2334,9 @@ function computeConnectingTraverse(cfg) {
     if (!cfgRows.length) {
       lastRes = null;
       renderResHead();
-      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? (slope ? 12 : 11) : (slope ? 8 : 7)) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
+      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? (slope ? 13 : 11) : (slope ? 9 : 7)) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
       el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
+      if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
       el.sumLen.textContent = '—'; el.sumX.textContent = '—';
       el.sumY.textContent = '—'; el.sumN.textContent = '—';
       el.sumWb.textContent = '—'; el.sumF.textContent = '—'; el.sumK.textContent = '—';
@@ -2077,7 +2354,7 @@ function computeConnectingTraverse(cfg) {
       if (pendRows.length) {
         lastRes = null;
         renderResHead();
-        el.resBody.innerHTML = '<tr><td colspan="' + (slope ? 12 : 11) + '" style="color:#8a6200;text-align:center;padding:14px">'
+        el.resBody.innerHTML = '<tr><td colspan="' + (slope ? 13 : 11) + '" style="color:#8a6200;text-align:center;padding:14px">'
           + (isClosed() ? '闭合导线' : '附合导线') + '要整环填完才能平差：第 ' + pendRows.map(function (n) { return n + 1; }).join('、') + ' 行还没填完</td></tr>';
         el.sumLen.textContent = '—'; el.sumX.textContent = '—';
         el.sumY.textContent = '—'; el.sumN.textContent = '—';
@@ -2098,7 +2375,7 @@ function computeConnectingTraverse(cfg) {
         endAlpha: C.parseAngle(el.endA0.value, mode).deg,
         angleType: el.angleType.value,
         distType: el.distType.value === 'slope' ? 'slope' : 'horizontal',
-        /* 不传 vangleType：上面 1925 行已把天顶距换算成竖直角口径，
+        /* 不传 vangleType：上面 2035 行已把天顶距换算成竖直角口径，
            再传一次 zenith 会让 core 二次 90−V（附合实测直接报错或算反）。 */
         angleUnit: closedAngleUnit(),
         rows: cfgRows
@@ -2133,7 +2410,7 @@ function computeConnectingTraverse(cfg) {
     renderResHead();
     if (isLoop()) {
       if (!res.ok) {
-        h = '<tr><td colspan="' + (slope ? 12 : 11) + '" style="color:var(--err);text-align:center;padding:12px">'
+        h = '<tr><td colspan="' + (slope ? 13 : 11) + '" style="color:var(--err);text-align:center;padding:12px">'
           + esc((res.errors || []).map(function (e) { return e.text; }).join('；')) + '</td></tr>';
       } else {
         for (var c = 0; c < res.rows.length; c++) {
@@ -2143,6 +2420,7 @@ function computeConnectingTraverse(cfg) {
             + '<td class="num">' + C.fmtDMS(o.beta) + '</td>'
             + '<td class="num">' + fmtSigned(o.vBeta, 1) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
+            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '<td class="num">' + fx(o.dist) + '</td>'
             + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
@@ -2154,7 +2432,7 @@ function computeConnectingTraverse(cfg) {
             + '</tr>';
         }
         h += '<tr class="startrow"><td><b>闭合检核</b></td>'
-          + '<td colspan="' + (slope ? 9 : 8) + '" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
+          + '<td colspan="' + (slope ? 10 : 8) + '" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
           + '<td class="num">' + fx(res.endX) + '</td>'
           + '<td class="num">' + fx(res.endY) + '</td></tr>';
       }
@@ -2162,20 +2440,21 @@ function computeConnectingTraverse(cfg) {
       h += '<tr class="startrow">'
         + '<td><b>起算点</b></td>'
         + '<td class="num">' + (isFinite(C.parseAngle(el.a0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.a0.value, mode).deg) : '—') + '</td>'
-        + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
+        + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
         + '<td class="num">' + fx(num(el.x0.value)) + '</td>'
         + '<td class="num">' + fx(num(el.y0.value)) + '</td></tr>';
 
       for (var k = 0; k < res.rows.length; k++) {
         var o = res.rows[k];
         if (o.pending) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 7 : 6) + '" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 8 : 6) + '" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
         } else if (o.bad) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 7 : 6) + '" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 8 : 6) + '" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
         } else {
           h += '<tr>'
             + '<td>' + esc(o.id) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
+            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '<td class="num">' + fx(o.dist) + '</td>'
             + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
@@ -2198,7 +2477,7 @@ function computeConnectingTraverse(cfg) {
       el.sumN.textContent = closedOk ? res.rows.length + ' 点' : '—';
       el.sumWb.textContent = closedOk ? fmtSigned(res.WbetaSec, 1) + '″' : '—';
       el.sumF.textContent = closedOk ? fx(res.f, 4) + ' m' : '—';
-      el.sumK.textContent = closedOk ? (res.f > 1e-12 ? '1/' + Math.round(res.totalDist / res.f) : '0（闭合）') : '—';
+      el.sumK.textContent = closedOk ? (res.f > 1e-12 ? '1/' + Math.floor(res.totalDist / res.f) : '0（闭合）') : '—';
       el.wbItem.hidden = false; el.fItem.hidden = false; el.kItem.hidden = false;
     } else {
       el.sumLen.textContent = okRows.length ? fx(res.totalDist) + ' m' : '—';
@@ -2268,9 +2547,11 @@ function computeConnectingTraverse(cfg) {
   function renderErr(res) {
     if (el.errBox) el.errBox.hidden = isLoop();
     if (isLoop()) return;
+    if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
     var ok = res.rows.filter(function (x) { return !x.bad && !x.pending; });
     if (!ok.length) {
       el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
+      if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
       return;
     }
     var est = C.estimateErrors(res, num(el.mb.value), num(el.ms.value), num(el.m0.value), num(el.mppm.value));
@@ -2343,7 +2624,7 @@ function computeConnectingTraverse(cfg) {
     return C.fmtFixed(v, 1);
   }
 
-  /* 结果表头：支导线 7 列 / 闭合导线 11 列 */
+  /* 结果表头：支导线 7 列（斜距 9 列） / 闭合附合 11 列（斜距 13 列） */
   function renderResHead() {
     if (!el.resHead) return;
     var slope = el.distType.value === 'slope';
@@ -2353,6 +2634,7 @@ function computeConnectingTraverse(cfg) {
         + '<th class="num">转折角 β</th>'
         + '<th class="num">vβ（″）</th>'
         + '<th class="num">方位角 α</th>'
+        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '<th class="num">边长（m）</th>'
         + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">ΔX（m）</th>'
@@ -2366,6 +2648,7 @@ function computeConnectingTraverse(cfg) {
       el.resHead.innerHTML = '<tr>'
         + '<th style="width:96px">点号</th>'
         + '<th class="num">方位角 α</th>'
+        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '<th class="num">边长（m）</th>'
         + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">X 增量 ΔX（m）</th>'
@@ -2536,6 +2819,8 @@ function computeConnectingTraverse(cfg) {
     });
   }
 
+  var AZ_PREC_BASIS = ' · 方位角 0.1″（规范最低取位：一级及以下 1″，CJJ/T 8 表 4.6.9 / GB 50026 表 3.3.28）';
+
   function renderNorm(res) {
     if (!el.basis) return;
 
@@ -2550,7 +2835,7 @@ function computeConnectingTraverse(cfg) {
         f: (res && res.f) || 0,
         totalDist: (res && res.totalDist) || 0
       });
-      el.basis.textContent = out0.basis;
+      el.basis.textContent = out0.basis + AZ_PREC_BASIS;
       el.limits.innerHTML = '';
       out0.items.forEach(function (it) {
         var d = document.createElement('div');
@@ -2571,7 +2856,7 @@ function computeConnectingTraverse(cfg) {
       overrides: normState.overrides, rows: cfgRows,
       customs: normState.customs
     });
-    el.basis.textContent = out.basis;
+    el.basis.textContent = out.basis + AZ_PREC_BASIS;
 
     el.limits.innerHTML = '';
     if (!cfgRows.length) return;
@@ -2584,11 +2869,11 @@ function computeConnectingTraverse(cfg) {
   }
 
   function exportCfg() {
-    var payload = JSON.stringify({ app: 'traverse-calc', v: 1, norm: normState }, null, 2);
+    var payload = JSON.stringify({ app: 'traverse-calc', v: 1, norm: normState, userInstruments: userInstruments }, null, 2);
     var blob = new Blob([payload], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '导线计算-规范配置.json';
+    a.download = '导线计算-配置.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2607,11 +2892,33 @@ function computeConnectingTraverse(cfg) {
         try {
           var d = JSON.parse(String(fr.result));
           var n = d && d.norm ? d.norm : d;
-          if (!n || !n.key || !C.NORMS[n.key]) { alert('这不是本程序的规范配置（缺少有效的 norm.key）'); return; }
-          normState = { key: n.key, scale: n.scale || '1:500', overrides: n.overrides || {} };
-          el.normSel.value = normState.key;
-          el.scaleSel.value = normState.scale;
+          var hasNorm = !!(n && n.key && C.NORMS[n.key]);
+          var hasUserInst = !!(d && Array.isArray(d.userInstruments));
+          if (!hasNorm && !hasUserInst) { alert('这不是本程序的配置文件（缺少有效的 norm.key 或 userInstruments）'); return; }
+          if (hasNorm) {
+            normState = {
+              key: n.key,
+              scale: n.scale || '1:500',
+              closedLevel: n.closedLevel || normState.closedLevel || '四等',
+              overrides: n.overrides || {},
+              customs: Array.isArray(n.customs) ? n.customs : []
+            };
+            el.normSel.value = normState.key;
+            el.scaleSel.value = normState.scale;
+          }
+          var curInst = el.instSel.value;
+          userInstruments = (d && Array.isArray(d.userInstruments)) ? C.sanitizeUserInstruments(d.userInstruments) : [];
+          renderInstruments();
+          renderUserInstruments();
+          if (findInstrument(curInst)) {
+            el.instSel.value = curInst;
+            updateInstNote(curInst);
+          } else {
+            el.instSel.value = 'custom';
+            updateInstNote('custom');
+          }
           renderNormEditor();
+          renderCustomList();
           render();
           save();
         } catch (e) {
@@ -2635,6 +2942,7 @@ function computeConnectingTraverse(cfg) {
         az: el.azMode.checked, show6: el.show6.checked,
         mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
         mppm: el.mppm.value, inst: el.instSel.value,
+        userInstruments: userInstruments,
         norm: normState,
         rows: rows
       }));
@@ -2659,6 +2967,9 @@ function computeConnectingTraverse(cfg) {
       if (d.vtype) el.vtype.value = d.vtype;
       if (d.az != null) el.azMode.checked = !!d.az;
       if (d.show6 != null) { el.show6.checked = !!d.show6; show6 = !!d.show6; }
+      userInstruments = C.sanitizeUserInstruments(d.userInstruments);
+      renderInstruments();
+      renderUserInstruments();
       restoreInstrumentState(d);
       if (d.norm && d.norm.key && C.NORMS[d.norm.key]) {
         normState = {
@@ -2818,6 +3129,9 @@ function computeConnectingTraverse(cfg) {
     if (inp.vtype) el.vtype.value = inp.vtype;
     if (inp.az != null) el.azMode.checked = !!inp.az;
     if (inp.show6 != null) { el.show6.checked = !!inp.show6; show6 = !!inp.show6; }
+    userInstruments = C.sanitizeUserInstruments(inp.userInstruments);
+    renderInstruments();
+    renderUserInstruments();
     restoreInstrumentState(inp);
     if (inp.norm && C.NORMS[inp.norm.key]) {
       normState = {
@@ -2952,6 +3266,7 @@ function computeConnectingTraverse(cfg) {
         show6: el.show6.checked,
         mb: el.mb.value, ms: el.ms.value, m0: el.m0.value,
         mppm: el.mppm.value, inst: el.instSel.value,
+        userInstruments: userInstruments,
         norm: normState,
         rows: rows
       },
@@ -3130,18 +3445,22 @@ function computeConnectingTraverse(cfg) {
     var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
     if (isLoop()) {
       lines.push((slopeCol
-        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '斜距(m)', '边长(m)', vLabel,
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
         : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
       if (lastRes && lastRes.ok && lastRes.rows) {
         lastRes.rows.forEach(function (o) {
-          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
+          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha)];
+          if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist));
+          cells.push(fx(o.dist));
           if (slopeCol) cells.push(o.vRaw == null ? '' : String(o.vRaw));
           cells.push(fx(o.dx), fmtSigned(o.vdx, 4), fx(o.dy), fmtSigned(o.vdy, 4), fx(o.x), fx(o.y));
           lines.push(cells.join('\t'));
         });
-        var checkCells = [(isClosed() ? '闭合检核' : '附合检核'), '', '', '', '', ''];
+        var checkCells = [(isClosed() ? '闭合检核' : '附合检核'), '', '', '', ''];
+        if (slopeCol) checkCells.push('');
+        checkCells.push('');
         if (slopeCol) checkCells.push('');
         checkCells.push('', '', '', '', fx(lastRes.endX), fx(lastRes.endY));
         lines.push(checkCells.join('\t'));
@@ -3149,21 +3468,21 @@ function computeConnectingTraverse(cfg) {
       return lines.join('\r\n');
     }
     lines.push((slopeCol
-      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      ? ['点号', '方位角', '斜距(m)', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
     if (lastRes) {
       lines.push((slopeCol
-        ? ['起算点', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]
+        ? ['起算点', '', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]
         : ['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]).join('\t'));
       lastRes.rows.forEach(function (o) {
         if (o.bad) {
           /* 坏行也要铺够列数，否则 CSV 里这一行少几格，Excel 打开会错位 */
           var badCells = [o.id, '数据有误'];
-          while (badCells.length < (slopeCol ? 8 : 7)) badCells.push('');
+          while (badCells.length < (slopeCol ? 9 : 7)) badCells.push('');
           lines.push(badCells.join('\t')); return;
         }
         var cells = [o.id, C.fmtDMS(o.alpha)];
-        if (slopeCol) cells.push(fx(o.dist), o.vRaw || '');
+        if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist), fx(o.dist), o.vRaw || '');
         else cells.push(fx(o.dist));
         cells.push(fx(o.dx), fx(o.dy), fx(o.x), fx(o.y));
         lines.push(cells.join('\t'));
@@ -3346,8 +3665,20 @@ function computeConnectingTraverse(cfg) {
   });
 
   renderInstruments();
+  renderUserInstruments();
   el.instSel.addEventListener('change', function () {
     applyInstrument(el.instSel.value, false);
+  });
+  if (el.uInstAdd) el.uInstAdd.addEventListener('click', function () { openUserInstForm(null); });
+  if (el.uInstCancel) el.uInstCancel.addEventListener('click', closeUserInstForm);
+  if (el.uInstSave) el.uInstSave.addEventListener('click', saveUserInstForm);
+  if (el.uInstEditSel) el.uInstEditSel.addEventListener('click', function () {
+    var u = findUserInstrument(el.instSel.value);
+    if (u) openUserInstForm(u);
+  });
+  if (el.uInstDelSel) el.uInstDelSel.addEventListener('click', function () {
+    var u = findUserInstrument(el.instSel.value);
+    if (u) deleteUserInstrument(u.id);
   });
   var restored = load();
   if (!restored) applyInstrument('leica-ts60', true);   /* 默认徕卡 TS60 */
@@ -4074,24 +4405,28 @@ function computeConnectingTraverse(cfg) {
       out.push([(document.getElementById('basis').textContent || '').trim()]);
       out.push([]);
       out.push(slopeCol
-        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '斜距(m)', '边长(m)', vLabel,
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
         : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
       res.rows.forEach(function (o) {
-        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
+        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha)];
+        if (slopeCol) row.push(o.slopeDist == null ? '' : fx(o.slopeDist));
+        row.push(fx(o.dist));
         if (slopeCol) row.push(o.vRaw == null ? '' : String(o.vRaw));
         row.push(fx(o.dx), C.fmtFixed(o.vdx, 4), fx(o.dy), C.fmtFixed(o.vdy, 4), fx(o.x), fx(o.y));
         out.push(row);
       });
-      var sumRow = ['合计', '', '', '', '', fx(res.totalDist)];
+      var sumRow = ['合计', '', '', '', ''];
+      if (slopeCol) sumRow.push('');
+      sumRow.push(fx(res.totalDist));
       if (slopeCol) sumRow.push('');
       sumRow.push('', '', '', '', fx(res.endX), fx(res.endY));
       out.push(sumRow);
       out.push([]);
       out.push(['角度闭合差 Wβ(″)', C.fmtFixed(res.WbetaSec, 1)]);
       out.push(['全长闭合差 f(m)', fx(res.f, 4)]);
-      out.push(['全长相对闭合差 K', res.f > 1e-12 ? '1/' + Math.round(res.totalDist / res.f) : '0（严格闭合）']);
+      out.push(['全长相对闭合差 K', res.f > 1e-12 ? '1/' + Math.floor(res.totalDist / res.f) : '0（严格闭合）']);
       out.push(['平差方法', '测量学通用近似平差（三本规范均未规定分配算式）']);
       return out;
     }
@@ -4102,18 +4437,18 @@ function computeConnectingTraverse(cfg) {
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
     out.push(slopeCol
-      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      ? ['点号', '方位角', '斜距(m)', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
     var okCount = 0;
     res.rows.forEach(function (o) {
       if (o.bad || o.pending) return;
       okCount++;
       out.push(slopeCol
-        ? [o.id, C.fmtDMS(o.alpha), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]
+        ? [o.id, C.fmtDMS(o.alpha), o.slopeDist == null ? '' : fx(o.slopeDist), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]
         : [o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
     });
     if (okCount) out.push(slopeCol
-      ? ['合计', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY)]
+      ? ['合计', '', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY)]
       : ['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
     return out;
   }
@@ -4126,11 +4461,11 @@ function computeConnectingTraverse(cfg) {
     var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
-      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 3，闭合/附合下标 6） */
+      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 4，闭合/附合下标 7） */
       /* 与 CSV 同口径：按"这批结果当时的距离类型"判定，不按当前下拉 */
       var slopeNow = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
       var xlsOpts = slopeNow
-        ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 3] }
+        ? { textColIndices: isLoop() ? [0, 1, 7] : [0, 1, 4] }
         : null;
       downloadXlsx(rows2, name, xlsOpts);
       setMsg('ok', '已导出 ' + name);

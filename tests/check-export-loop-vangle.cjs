@@ -21,6 +21,9 @@ t('闭合斜距(竖直角)：计算通过', r.ok === true, JSON.stringify(r.erro
 t('闭合斜距(竖直角)：4 边改平均为 100',
   r.rows.every(x => Math.abs(x.dist - 100) < 1e-9),
   JSON.stringify(r.rows.map(x => x.dist)));
+t('闭合斜距(竖直角)：slopeDist 原样保留输入斜距',
+  JSON.stringify(r.rows.map(x => x.slopeDist)) === JSON.stringify([200, 100, 200, 100]),
+  JSON.stringify(r.rows.map(x => x.slopeDist)));
 t('闭合斜距(竖直角)：多行 vRaw 原样保留不串行',
   JSON.stringify(r.rows.map(x => x.vRaw)) === JSON.stringify(['60 00 00', '0', '-60 00 00', '0 00 00']),
   JSON.stringify(r.rows.map(x => x.vRaw)));
@@ -39,6 +42,9 @@ t('闭合斜距(天顶距)：计算通过', r.ok === true, JSON.stringify(r.erro
 t('闭合斜距(天顶距)：平距按 sinZ 改平为 100',
   r.rows.every(x => Math.abs(x.dist - 100) < 1e-9),
   JSON.stringify(r.rows.map(x => x.dist)));
+t('闭合斜距(天顶距)：slopeDist 原样保留输入斜距',
+  JSON.stringify(r.rows.map(x => x.slopeDist)) === JSON.stringify([200, 100, 200, 100]),
+  JSON.stringify(r.rows.map(x => x.slopeDist)));
 t('闭合斜距(天顶距)：vRaw 为用户原值而非 90-Z',
   JSON.stringify(r.rows.map(x => x.vRaw)) === JSON.stringify(['30', '90 00 00', '150', '90']),
   JSON.stringify(r.rows.map(x => x.vRaw)));
@@ -67,9 +73,9 @@ r = C.computeClosedTraverse({
     { id: 'P3', beta: 270, dist: 100 }
   ]
 });
-t('闭合平距：vRaw 全部为空串且平距不变',
-  r.ok === true && r.rows.every(x => x.vRaw === '' && Math.abs(x.dist - 100) < 1e-9),
-  JSON.stringify(r.rows.map(x => ({ d: x.dist, v: x.vRaw }))));
+t('闭合平距：vRaw 全部为空串且平距不变、slopeDist 为 null',
+  r.ok === true && r.rows.every(x => x.vRaw === '' && x.slopeDist === null && Math.abs(x.dist - 100) < 1e-9),
+  JSON.stringify(r.rows.map(x => ({ d: x.dist, sd: x.slopeDist, v: x.vRaw }))));
 
 // ===== 5. 附合导线：斜距 + 竖直角，多行不串行 + 末站无边 vRaw 为空串不报错 =====
 // 起点 A(0,0), 起始定向角 α01=180°(A→后视);
@@ -89,6 +95,9 @@ t('附合斜距(竖直角)：计算通过', r.ok === true, JSON.stringify(r.erro
 t('附合斜距(竖直角)：前两站平距改平为 100，末站 dist 为 null',
   Math.abs(r.rows[0].dist - 100) < 1e-9 && Math.abs(r.rows[1].dist - 100) < 1e-9 && r.rows[2].dist === null,
   JSON.stringify(r.rows.map(x => x.dist)));
+t('附合斜距(竖直角)：前两站 slopeDist=200，末站为 null',
+  r.rows[0].slopeDist === 200 && r.rows[1].slopeDist === 200 && r.rows[2].slopeDist === null,
+  JSON.stringify(r.rows.map(x => x.slopeDist)));
 t('附合斜距(竖直角)：多行 vRaw 不串行且末站为空串',
   r.rows[0].vRaw === '60 00 00' && r.rows[1].vRaw === '-60 00 00' && r.rows[2].vRaw === '',
   JSON.stringify(r.rows.map(x => x.vRaw)));
@@ -109,6 +118,9 @@ t('附合斜距(天顶距)：计算通过且平距正确',
 t('附合斜距(天顶距)：vRaw 保留用户原值且末站为空串',
   r.rows[0].vRaw === '30' && r.rows[1].vRaw === '90 00 00' && r.rows[2].vRaw === '',
   JSON.stringify(r.rows.map(x => x.vRaw)));
+t('附合斜距(天顶距)：slopeDist 为 [200, 100, null]',
+  r.rows[0].slopeDist === 200 && r.rows[1].slopeDist === 100 && r.rows[2].slopeDist === null,
+  JSON.stringify(r.rows.map(x => x.slopeDist)));
 
 // ===== 7. 附合导线：平距模式所有行 vRaw 均为空串 =====
 r = C.computeConnectingTraverse({
@@ -120,9 +132,9 @@ r = C.computeConnectingTraverse({
     { id: 'C', beta: 180, dist: '' }
   ]
 });
-t('附合平距：所有行 vRaw 为空串且平距不变',
-  r.ok === true && r.rows.every(x => x.vRaw === '') && Math.abs(r.rows[0].dist - 100) < 1e-9 && r.rows[2].dist === null,
-  JSON.stringify(r.rows.map(x => ({ d: x.dist, v: x.vRaw }))));
+t('附合平距：所有行 vRaw 为空串、slopeDist 为 null 且平距不变',
+  r.ok === true && r.rows.every(x => x.vRaw === '' && x.slopeDist === null) && Math.abs(r.rows[0].dist - 100) < 1e-9 && r.rows[2].dist === null,
+  JSON.stringify(r.rows.map(x => ({ d: x.dist, sd: x.slopeDist, v: x.vRaw }))));
 
 console.log('\n合计 ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);
