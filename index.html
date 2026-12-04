@@ -1795,14 +1795,17 @@ function computeConnectingTraverse(cfg) {
     var distKind = 'unknown', vAngleKind = 'vangle';
     for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
       var row = rows2d[r] || [];
-      var a = -1, d = -1, v = -1, dName = '', vName = '';
+      var a = -1, d = -1, v = -1, dName = '', vName = '', slopeC = -1, slopeName = '';
       for (var c = 0; c < row.length; c++) {
         var t = String(row[c] == null ? '' : row[c]).trim();
         if (!t) continue;
         if (v < 0 && isVAngleHeader(t)) { v = c; vName = t; continue; }
         if (a < 0 && /角|方位|转角/.test(t)) a = c;
+        if (slopeC < 0 && /斜距/.test(t)) { slopeC = c; slopeName = t; }
         if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) { d = c; dName = t; }
       }
+      /* 导出成果表同时含「边长(m)」和末列「斜距(m)」且带竖直读数时，优先认出斜距列以便回读复算 */
+      if (v >= 0 && slopeC >= 0) { d = slopeC; dName = slopeName; }
       /* 必须「角度列 ≠ 边长列」才算表头：起算说明行会同时命中两个正则，但两列相同 */
       if (a >= 0 && d >= 0 && a !== d) {
         headerIdx = r; angCol = a; distCol = d; vCol = v;
@@ -1821,8 +1824,8 @@ function computeConnectingTraverse(cfg) {
                      .filter(function (s) { return s !== ''; });
       if (!cells.length) continue;
       var firstCell = String(row2[0] == null ? '' : row2[0]).trim();
-      /* 合计行与表底汇总区（闭合差 / 平差 / 依据 / 起算）都不是观测数据 */
-      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|依据|起算|注)/.test(firstCell)) continue;
+      /* 合计行与表底汇总区（闭合差 / 平差 / 改平 / 依据 / 起算）都不是观测数据 */
+      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注)/.test(firstCell)) continue;
 
       var ang, dist, vangle = '';
       if (headerIdx >= 0) {
@@ -2420,7 +2423,6 @@ function computeConnectingTraverse(cfg) {
             + '<td class="num">' + C.fmtDMS(o.beta) + '</td>'
             + '<td class="num">' + fmtSigned(o.vBeta, 1) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
-            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '<td class="num">' + fx(o.dist) + '</td>'
             + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
@@ -2429,20 +2431,23 @@ function computeConnectingTraverse(cfg) {
             + '<td class="num">' + fmtSigned(o.vdy, 4) + '</td>'
             + '<td class="num">' + fx(o.x) + '</td>'
             + '<td class="num">' + fx(o.y) + '</td>'
+            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '</tr>';
         }
         h += '<tr class="startrow"><td><b>闭合检核</b></td>'
-          + '<td colspan="' + (slope ? 10 : 8) + '" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
+          + '<td colspan="' + (slope ? 9 : 8) + '" style="color:var(--sub)">' + (isClosed() ? '回到起点（应等于起算坐标）' : '回到终点（应等于已知坐标）') + '</td>'
           + '<td class="num">' + fx(res.endX) + '</td>'
-          + '<td class="num">' + fx(res.endY) + '</td></tr>';
+          + '<td class="num">' + fx(res.endY) + '</td>'
+          + (slope ? '<td class="num">—</td>' : '') + '</tr>';
       }
     } else {
       h += '<tr class="startrow">'
         + '<td><b>起算点</b></td>'
         + '<td class="num">' + (isFinite(C.parseAngle(el.a0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.a0.value, mode).deg) : '—') + '</td>'
-        + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
+        + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
         + '<td class="num">' + fx(num(el.x0.value)) + '</td>'
-        + '<td class="num">' + fx(num(el.y0.value)) + '</td></tr>';
+        + '<td class="num">' + fx(num(el.y0.value)) + '</td>'
+        + (slope ? '<td class="num">—</td>' : '') + '</tr>';
 
       for (var k = 0; k < res.rows.length; k++) {
         var o = res.rows[k];
@@ -2454,13 +2459,13 @@ function computeConnectingTraverse(cfg) {
           h += '<tr>'
             + '<td>' + esc(o.id) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
-            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '<td class="num">' + fx(o.dist) + '</td>'
             + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
             + '<td class="num">' + fx(o.dx) + '</td>'
             + '<td class="num">' + fx(o.dy) + '</td>'
             + '<td class="num">' + fx(o.x) + '</td>'
             + '<td class="num">' + fx(o.y) + '</td>'
+            + (slope ? '<td class="num">' + fx(o.slopeDist) + '</td>' : '')
             + '</tr>';
         }
       }
@@ -2624,7 +2629,7 @@ function computeConnectingTraverse(cfg) {
     return C.fmtFixed(v, 1);
   }
 
-  /* 结果表头：支导线 7 列（斜距 9 列） / 闭合附合 11 列（斜距 13 列） */
+  /* 结果表头：支导线 7 列（斜距 9 列，末列斜距） / 闭合附合 11 列（斜距 13 列，末列斜距） */
   function renderResHead() {
     if (!el.resHead) return;
     var slope = el.distType.value === 'slope';
@@ -2634,7 +2639,6 @@ function computeConnectingTraverse(cfg) {
         + '<th class="num">转折角 β</th>'
         + '<th class="num">vβ（″）</th>'
         + '<th class="num">方位角 α</th>'
-        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '<th class="num">边长（m）</th>'
         + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">ΔX（m）</th>'
@@ -2643,18 +2647,19 @@ function computeConnectingTraverse(cfg) {
         + '<th class="num">vΔy（m）</th>'
         + '<th class="num">X 坐标·北</th>'
         + '<th class="num">Y 坐标·东</th>'
+        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '</tr>';
     } else {
       el.resHead.innerHTML = '<tr>'
         + '<th style="width:96px">点号</th>'
         + '<th class="num">方位角 α</th>'
-        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '<th class="num">边长（m）</th>'
         + (slope ? '<th class="num">竖直读数</th>' : '')
         + '<th class="num">X 增量 ΔX（m）</th>'
         + '<th class="num">Y 增量 ΔY（m）</th>'
         + '<th class="num">X 坐标·北（m）</th>'
         + '<th class="num">Y 坐标·东（m）</th>'
+        + (slope ? '<th class="num">斜距(m)</th>' : '')
         + '</tr>';
     }
   }
@@ -3445,34 +3450,32 @@ function computeConnectingTraverse(cfg) {
     var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
     if (isLoop()) {
       lines.push((slopeCol
-        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '斜距(m)', '边长(m)', vLabel,
-            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
         : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
       if (lastRes && lastRes.ok && lastRes.rows) {
         lastRes.rows.forEach(function (o) {
-          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha)];
-          if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist));
-          cells.push(fx(o.dist));
+          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
           if (slopeCol) cells.push(o.vRaw == null ? '' : String(o.vRaw));
           cells.push(fx(o.dx), fmtSigned(o.vdx, 4), fx(o.dy), fmtSigned(o.vdy, 4), fx(o.x), fx(o.y));
+          if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist));
           lines.push(cells.join('\t'));
         });
-        var checkCells = [(isClosed() ? '闭合检核' : '附合检核'), '', '', '', ''];
-        if (slopeCol) checkCells.push('');
-        checkCells.push('');
+        var checkCells = [(isClosed() ? '闭合检核' : '附合检核'), '', '', '', '', ''];
         if (slopeCol) checkCells.push('');
         checkCells.push('', '', '', '', fx(lastRes.endX), fx(lastRes.endY));
+        if (slopeCol) checkCells.push('');
         lines.push(checkCells.join('\t'));
       }
       return lines.join('\r\n');
     }
     lines.push((slopeCol
-      ? ['点号', '方位角', '斜距(m)', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
     if (lastRes) {
       lines.push((slopeCol
-        ? ['起算点', '', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]
+        ? ['起算点', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value)), '']
         : ['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]).join('\t'));
       lastRes.rows.forEach(function (o) {
         if (o.bad) {
@@ -3481,10 +3484,10 @@ function computeConnectingTraverse(cfg) {
           while (badCells.length < (slopeCol ? 9 : 7)) badCells.push('');
           lines.push(badCells.join('\t')); return;
         }
-        var cells = [o.id, C.fmtDMS(o.alpha)];
-        if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist), fx(o.dist), o.vRaw || '');
-        else cells.push(fx(o.dist));
+        var cells = [o.id, C.fmtDMS(o.alpha), fx(o.dist)];
+        if (slopeCol) cells.push(o.vRaw || '');
         cells.push(fx(o.dx), fx(o.dy), fx(o.x), fx(o.y));
+        if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist));
         lines.push(cells.join('\t'));
       });
     }
@@ -4390,9 +4393,16 @@ function computeConnectingTraverse(cfg) {
     var mode = el.angMode.value;
     var a0deg = C.parseAngle(el.a0.value, mode).deg;
     var out = [];
-    /* 斜距模式带「竖直读数」列（与 CSV 同口径）；平距模式列结构不变 */
+    /* 斜距模式带「竖直读数」列与末列「斜距(m)」（现有列序不变），并附改平口径与算式 */
     var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
-    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
+    var isZen = el.vtype.value === 'zenith';
+    var vLabel = '竖直读数(' + (isZen ? '天顶距' : '竖直角') + ')';
+    var slopeInfoNote = slopeCol
+      ? ('   竖直读数=' + (isZen ? '天顶距' : '竖直角') +
+         '   斜距为原始观测值；' + (isZen
+           ? '边长 = 斜距 × sin(竖直读数)（天顶距口径，竖直角口径为 × cos；未计地球曲率与大气折光）'
+           : '边长 = 斜距 × cos(竖直读数)（天顶距口径为 × sin；未计地球曲率与大气折光）'))
+      : '';
     if (isLoop()) {
       if (!res.ok) return null;
       out.push([(isClosed() ? '闭合导线' : '附合导线') + '计算成果表']);
@@ -4401,55 +4411,62 @@ function computeConnectingTraverse(cfg) {
                 (isConnecting() ? '   终点 X=' + fx(num(el.endX.value)) + '   Y=' + fx(num(el.endY.value)) +
                   '   终止边方位角=' + (isFinite(C.parseAngle(el.endA0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.endA0.value, mode).deg) : '—') : '') +
                 '   等级=' + normState.closedLevel +
-                '   距离=平距' + (slopeCol ? '   竖直读数=' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') : '')]);
+                '   距离=平距' + slopeInfoNote]);
       out.push([(document.getElementById('basis').textContent || '').trim()]);
       out.push([]);
       out.push(slopeCol
-        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '斜距(m)', '边长(m)', vLabel,
-            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
         : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
             'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
       res.rows.forEach(function (o) {
-        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha)];
-        if (slopeCol) row.push(o.slopeDist == null ? '' : fx(o.slopeDist));
-        row.push(fx(o.dist));
+        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
         if (slopeCol) row.push(o.vRaw == null ? '' : String(o.vRaw));
         row.push(fx(o.dx), C.fmtFixed(o.vdx, 4), fx(o.dy), C.fmtFixed(o.vdy, 4), fx(o.x), fx(o.y));
+        if (slopeCol) row.push(o.slopeDist == null ? '' : fx(o.slopeDist));
         out.push(row);
       });
-      var sumRow = ['合计', '', '', '', ''];
-      if (slopeCol) sumRow.push('');
-      sumRow.push(fx(res.totalDist));
+      var sumRow = ['合计', '', '', '', '', fx(res.totalDist)];
       if (slopeCol) sumRow.push('');
       sumRow.push('', '', '', '', fx(res.endX), fx(res.endY));
+      if (slopeCol) sumRow.push('');
       out.push(sumRow);
       out.push([]);
       out.push(['角度闭合差 Wβ(″)', C.fmtFixed(res.WbetaSec, 1)]);
       out.push(['全长闭合差 f(m)', fx(res.f, 4)]);
       out.push(['全长相对闭合差 K', res.f > 1e-12 ? '1/' + Math.floor(res.totalDist / res.f) : '0（严格闭合）']);
       out.push(['平差方法', '测量学通用近似平差（三本规范均未规定分配算式）']);
+      if (slopeCol) {
+        out.push(['改平说明', '末列（第 14 列）「斜距(m)」对应第 7 列「' + vLabel + '」改平得第 6 列「边长(m)」：' +
+          (isZen ? '边长 = 斜距 × sin(天顶距)' : '边长 = 斜距 × cos(竖直角)') + '（未计地球曲率与大气折光）']);
+      }
       return out;
     }
     out.push(['支导线计算成果表']);
     out.push(['起算点 X=' + fx(num(el.x0.value)) + '   Y=' + fx(num(el.y0.value)) +
               '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—') +
-              '   距离=平距' + (slopeCol ? '   竖直读数=' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') : '')]);
+              '   距离=平距' + slopeInfoNote]);
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
     out.push(slopeCol
-      ? ['点号', '方位角', '斜距(m)', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
     var okCount = 0;
     res.rows.forEach(function (o) {
       if (o.bad || o.pending) return;
       okCount++;
       out.push(slopeCol
-        ? [o.id, C.fmtDMS(o.alpha), o.slopeDist == null ? '' : fx(o.slopeDist), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]
+        ? [o.id, C.fmtDMS(o.alpha), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y), o.slopeDist == null ? '' : fx(o.slopeDist)]
         : [o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
     });
     if (okCount) out.push(slopeCol
-      ? ['合计', '', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY)]
+      ? ['合计', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY), '']
       : ['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
+    if (slopeCol) {
+      out.push([]);
+      out.push(['改平说明', '末列（第 9 列）「斜距(m)」对应第 4 列「' + vLabel + '」改平得第 3 列「边长(m)」：' +
+        (isZen ? '边长 = 斜距 × sin(天顶距)' : '边长 = 斜距 × cos(竖直角)') + '（未计地球曲率与大气折光）']);
+    }
     return out;
   }
 
@@ -4461,11 +4478,11 @@ function computeConnectingTraverse(cfg) {
     var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
-      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 4，闭合/附合下标 7） */
+      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 3，闭合/附合下标 6） */
       /* 与 CSV 同口径：按"这批结果当时的距离类型"判定，不按当前下拉 */
       var slopeNow = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
       var xlsOpts = slopeNow
-        ? { textColIndices: isLoop() ? [0, 1, 7] : [0, 1, 4] }
+        ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 3] }
         : null;
       downloadXlsx(rows2, name, xlsOpts);
       setMsg('ok', '已导出 ' + name);

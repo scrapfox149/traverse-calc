@@ -56,6 +56,26 @@ function parseInitialElements(src) {
 }
 const INITIAL_META = parseInitialElements(html);
 
+/* ---- 极简标准 CSV 行解析（正确处理引号内逗号，如 "X坐标(北, m)"） ---- */
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ',') { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
 /* ---- 极简零依赖 ZIP STORE 解析器，直接读取 buildXlsx 产出的 sheet1.xml ---- */
 function parseXlsxStoreRows(uint8) {
   const buf = Buffer.from(uint8);
@@ -427,18 +447,23 @@ function createApp(storageMap, opts) {
 }
 
 /* ================================================================
-   3. buildExportRows / CSV / XLSX / 界面表：斜距列（支导线 / 闭合 / 附合）
+   3. buildExportRows / CSV / XLSX / 界面表：斜距列在末列 + 改平口径可复算（支导线 / 闭合 / 附合）
    ================================================================ */
 {
   const app = createApp();
-  /* 3a. 支导线：斜距模式（斜距 200，竖直角 60° → 平距 100） */
+  const C = app.ctx.TraverseCore;
+  /* 3a. 支导线：斜距模式（竖直角：斜距 200，竖直角 60° → 平距 100） */
   app.byId.get('distType').value = 'slope';
   app.byId.get('distType').dispatchEvent({ type: 'change' });
   app.byId.get('vtype').value = 'vangle';
   app.byId.get('vtype').dispatchEvent({ type: 'change' });
   app.setObsRows([{ id: '1', angle: '270 00 00', dist: '200', zenith: '60' }]);
 
-  t('支导线斜距：界面表头含「斜距(m)」', app.byId.get('resHead').innerHTML.includes('斜距(m)'));
+  const resHeadThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
+  t('支导线斜距：界面表头最后一列是「斜距(m)」且前面列序不动',
+    resHeadThs.length === 9 && resHeadThs[resHeadThs.length - 1] === '斜距(m)' &&
+    resHeadThs[2] === '边长（m）' && resHeadThs[3] === '竖直读数',
+    resHeadThs);
   t('支导线斜距：界面数据行含输入斜距 200.0000 与平距 100.0000',
     app.byId.get('resBody').innerHTML.includes('200.0000') && app.byId.get('resBody').innerHTML.includes('100.0000'));
 
@@ -446,17 +471,43 @@ function createApp(storageMap, opts) {
   const xlsxOpenSlope = parseXlsxStoreRows(app.lastDownload().blob.bytes());
   const hdrOS = xlsxOpenSlope[4];
   const rowOS = xlsxOpenSlope[5];
-  t('buildExportRows(支导线斜距 xlsx)：含「斜距(m)」且紧挨「边长(m)」',
-    hdrOS.indexOf('斜距(m)') >= 0 && hdrOS.indexOf('边长(m)') === hdrOS.indexOf('斜距(m)') + 1, hdrOS);
-  t('buildExportRows(支导线斜距 xlsx)：斜距列=200.0000，边长列=100.0000',
-    rowOS[hdrOS.indexOf('斜距(m)')] === '200.0000' && rowOS[hdrOS.indexOf('边长(m)')] === '100.0000', rowOS);
+  const noteOS = String(xlsxOpenSlope[1][0] || '');
+  const tailOS = xlsxOpenSlope.find(r => r[0] === '改平说明') || [];
+  t('buildExportRows(支导线斜距 xlsx)：最后一列是「斜距(m)」且边长/竖直读数下标不变(2/3)',
+    hdrOS.length === 9 && hdrOS[hdrOS.length - 1] === '斜距(m)' &&
+    hdrOS[2] === '边长(m)' && hdrOS[3] === '竖直读数(竖直角)', hdrOS);
+  t('buildExportRows(支导线斜距 xlsx)：表头第 2 行与表尾附改平口径与算式',
+    noteOS.includes('斜距为原始观测值') && noteOS.includes('cos') &&
+    String(tailOS[1] || '').includes('第 9 列') && String(tailOS[1] || '').includes('第 4 列'),
+    { noteOS, tailOS });
+  const distOS = Number(rowOS[2]), slopeOS = Number(rowOS[8]), vDegOS = C.parseAngle(rowOS[3], 'dms').deg;
+  t('buildExportRows(支导线斜距 xlsx)：斜距=200、可复算 |边长 - 斜距×cos(竖直角)| < 1e-6',
+    slopeOS === 200 && Math.abs(distOS - slopeOS * Math.cos(vDegOS * C.D2R)) < 1e-6,
+    { distOS, slopeOS, vRaw: rowOS[3] });
 
   app.byId.get('exportCsv').click();
   const csvOpenSlope = app.lastDownload().blob.text().replace(/^\ufeff/, '').split('\r\n');
-  t('导出 CSV(支导线斜距)：含「斜距(m)」且值=200.0000',
-    csvOpenSlope[0].split(',').includes('斜距(m)') &&
-    csvOpenSlope[2].split(',')[csvOpenSlope[0].split(',').indexOf('斜距(m)')] === '200.0000',
-    csvOpenSlope);
+  const csvOSCols = parseCsvLine(csvOpenSlope[0]);
+  const csvOSData = parseCsvLine(csvOpenSlope[2]);
+  t('导出 CSV(支导线斜距)：最后一列是「斜距(m)」且值=200.0000',
+    csvOSCols.length === 9 && csvOSCols[8] === '斜距(m)' && csvOSData[8] === '200.0000',
+    { hdr: csvOSCols, row: csvOSData });
+
+  /* 3a-2. 支导线：天顶距口径（天顶距 30° → sin 30° = 0.5）可复算 */
+  app.byId.get('vtype').value = 'zenith';
+  app.byId.get('vtype').dispatchEvent({ type: 'change' });
+  app.setObsRows([{ id: '1', angle: '270 00 00', dist: '200', zenith: '30' }]);
+  app.byId.get('exportXlsx').click();
+  const xlsxOpenZen = parseXlsxStoreRows(app.lastDownload().blob.bytes());
+  const hdrOZ = xlsxOpenZen[4];
+  const rowOZ = xlsxOpenZen[5];
+  const noteOZ = String(xlsxOpenZen[1][0] || '');
+  const distOZ = Number(rowOZ[2]), slopeOZ = Number(rowOZ[8]), zDegOZ = C.parseAngle(rowOZ[3], 'dms').deg;
+  t('buildExportRows(支导线天顶距 xlsx)：标注 sin 口径且可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+    hdrOZ[3] === '竖直读数(天顶距)' && hdrOZ[8] === '斜距(m)' &&
+    noteOZ.includes('sin') &&
+    slopeOZ === 200 && Math.abs(distOZ - slopeOZ * Math.sin(zDegOZ * C.D2R)) < 1e-6,
+    { hdrOZ, noteOZ, rowOZ });
 
   /* 3b. 支导线：平距模式 → 不得出现「斜距(m)」 */
   app.byId.get('distType').value = 'horiz';
@@ -471,7 +522,7 @@ function createApp(storageMap, opts) {
   t('导出 CSV(支导线平距)：无「斜距(m)」列', !csvOpenHoriz[0].includes('斜距(m)'), csvOpenHoriz[0]);
   t('支导线平距：界面表头无「斜距(m)」', !app.byId.get('resHead').innerHTML.includes('斜距(m)'));
 
-  /* 3c. 附合导线：斜距模式（末站空边长该格为空不塌列） vs 平距模式 */
+  /* 3c. 附合导线：斜距模式（末列斜距、末站空边长该格为空不塌列） vs 平距模式 */
   app.byId.get('travType').value = 'connecting';
   app.byId.get('travType').dispatchEvent({ type: 'change' });
   app.byId.get('x0').value = '0'; app.byId.get('y0').value = '0'; app.byId.get('a0').value = '180';
@@ -488,21 +539,29 @@ function createApp(storageMap, opts) {
   app.byId.get('exportXlsx').click();
   const xlsxConnSlope = parseXlsxStoreRows(app.lastDownload().blob.bytes());
   const hdrCS = xlsxConnSlope[4];
-  const sIdxCS = hdrCS.indexOf('斜距(m)');
+  const sIdxCS = hdrCS.length - 1;
   const lastRowCS = xlsxConnSlope[7];
-  t('buildExportRows(附合斜距 xlsx)：14 列含「斜距(m)」且紧挨「边长(m)」',
-    hdrCS.length === 14 && sIdxCS >= 0 && hdrCS[sIdxCS + 1] === '边长(m)', hdrCS);
-  t('buildExportRows(附合斜距 xlsx)：前两站斜距=200.0000，末站该格为空串且 14 列不塌列',
+  const tailCS = xlsxConnSlope.find(r => r[0] === '改平说明') || [];
+  t('buildExportRows(附合斜距 xlsx)：14 列且最后一列是「斜距(m)」，边长/竖直读数在索引 5/6',
+    hdrCS.length === 14 && hdrCS[sIdxCS] === '斜距(m)' &&
+    hdrCS[5] === '边长(m)' && hdrCS[6] === '竖直读数(竖直角)' &&
+    String(tailCS[1] || '').includes('第 14 列') && String(tailCS[1] || '').includes('第 7 列'),
+    { hdrCS, tailCS });
+  t('buildExportRows(附合斜距 xlsx)：前两站斜距=200 且可复算，末站该格为空串且 14 列不塌列',
     xlsxConnSlope[5][sIdxCS] === '200.0000' &&
     xlsxConnSlope[6][sIdxCS] === '200.0000' &&
+    Math.abs(Number(xlsxConnSlope[5][5]) - Number(xlsxConnSlope[5][sIdxCS]) * Math.cos(60 * C.D2R)) < 1e-6 &&
+    Math.abs(Number(xlsxConnSlope[6][5]) - Number(xlsxConnSlope[6][sIdxCS]) * Math.cos(-60 * C.D2R)) < 1e-6 &&
     lastRowCS[sIdxCS] === '' && lastRowCS.length === 14,
     { r0: xlsxConnSlope[5][sIdxCS], r1: xlsxConnSlope[6][sIdxCS], last: lastRowCS });
 
   app.byId.get('exportCsv').click();
   const csvConnSlope = app.lastDownload().blob.text().replace(/^\ufeff/, '').split('\r\n');
-  const csvLastCols = csvConnSlope[3].split(',');
-  t('导出 CSV(附合斜距)：末站斜距格为空且 14 列不塌列',
-    csvLastCols.length === 14 && csvLastCols[sIdxCS] === '', csvLastCols);
+  const csvConnHdr = parseCsvLine(csvConnSlope[0]);
+  const csvLastCols = parseCsvLine(csvConnSlope[3]);
+  t('导出 CSV(附合斜距)：末列是「斜距(m)」、末站斜距格为空且 14 列不塌列',
+    csvConnHdr.length === 14 && csvConnHdr[13] === '斜距(m)' &&
+    csvLastCols.length === 14 && csvLastCols[13] === '', { hdr: csvConnHdr, last: csvLastCols });
 
   /* 附合平距无斜距列 */
   app.byId.get('distType').value = 'horiz';

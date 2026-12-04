@@ -24,6 +24,8 @@ t('闭合斜距(竖直角)：4 边改平均为 100',
 t('闭合斜距(竖直角)：slopeDist 原样保留输入斜距',
   JSON.stringify(r.rows.map(x => x.slopeDist)) === JSON.stringify([200, 100, 200, 100]),
   JSON.stringify(r.rows.map(x => x.slopeDist)));
+t('闭合斜距(竖直角)：逐行可复算 |边长 - 斜距×cos(竖直角)| < 1e-6',
+  r.rows.every(x => Math.abs(x.dist - x.slopeDist * Math.cos(C.parseAngle(x.vRaw, 'dms').deg * C.D2R)) < 1e-6));
 t('闭合斜距(竖直角)：多行 vRaw 原样保留不串行',
   JSON.stringify(r.rows.map(x => x.vRaw)) === JSON.stringify(['60 00 00', '0', '-60 00 00', '0 00 00']),
   JSON.stringify(r.rows.map(x => x.vRaw)));
@@ -45,6 +47,8 @@ t('闭合斜距(天顶距)：平距按 sinZ 改平为 100',
 t('闭合斜距(天顶距)：slopeDist 原样保留输入斜距',
   JSON.stringify(r.rows.map(x => x.slopeDist)) === JSON.stringify([200, 100, 200, 100]),
   JSON.stringify(r.rows.map(x => x.slopeDist)));
+t('闭合斜距(天顶距)：逐行可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+  r.rows.every(x => Math.abs(x.dist - x.slopeDist * Math.sin(C.parseAngle(x.vRaw, 'dms').deg * C.D2R)) < 1e-6));
 t('闭合斜距(天顶距)：vRaw 为用户原值而非 90-Z',
   JSON.stringify(r.rows.map(x => x.vRaw)) === JSON.stringify(['30', '90 00 00', '150', '90']),
   JSON.stringify(r.rows.map(x => x.vRaw)));
@@ -121,6 +125,8 @@ t('附合斜距(天顶距)：vRaw 保留用户原值且末站为空串',
 t('附合斜距(天顶距)：slopeDist 为 [200, 100, null]',
   r.rows[0].slopeDist === 200 && r.rows[1].slopeDist === 100 && r.rows[2].slopeDist === null,
   JSON.stringify(r.rows.map(x => x.slopeDist)));
+t('附合斜距(天顶距)：有边站可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+  r.rows.slice(0, 2).every(x => Math.abs(x.dist - x.slopeDist * Math.sin(C.parseAngle(x.vRaw, 'dms').deg * C.D2R)) < 1e-6));
 
 // ===== 7. 附合导线：平距模式所有行 vRaw 均为空串 =====
 r = C.computeConnectingTraverse({

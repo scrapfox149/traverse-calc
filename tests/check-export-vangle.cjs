@@ -14,6 +14,8 @@ let r = C.computeTraverse({
 });
 t('斜距：平距 50', Math.abs(r.rows[0].dist - 50) < 1e-9, String(r.rows[0].dist));
 t('斜距：slopeDist 保留原始斜距 100', Math.abs(r.rows[0].slopeDist - 100) < 1e-9, JSON.stringify(r.rows[0]));
+t('斜距(竖直角)：可复算 |边长 - 斜距×cos(竖直角)| < 1e-6',
+  Math.abs(r.rows[0].dist - r.rows[0].slopeDist * Math.cos(C.parseAngle(r.rows[0].vRaw, 'dms').deg * C.D2R)) < 1e-6);
 t('斜距：vRaw 原样保留', r.rows[0].vRaw === '60', JSON.stringify(r.rows[0]));
 
 // 天顶距输入：vRaw 不能是换算后的 60，必须是用户填的 30
@@ -23,6 +25,8 @@ r = C.computeTraverse({
 });
 t('天顶距：平距 50（sin30）', Math.abs(r.rows[0].dist - 50) < 1e-9, String(r.rows[0].dist));
 t('天顶距：slopeDist 保留原始斜距 100', Math.abs(r.rows[0].slopeDist - 100) < 1e-9, JSON.stringify(r.rows[0]));
+t('斜距(天顶距)：可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+  Math.abs(r.rows[0].dist - r.rows[0].slopeDist * Math.sin(C.parseAngle(r.rows[0].vRaw, 'dms').deg * C.D2R)) < 1e-6);
 t('天顶距：vRaw 保留用户原始值', r.rows[0].vRaw === '30', JSON.stringify(r.rows[0]));
 
 // 平距模式：没有竖直读数，vRaw 为空（导出不该多列）
