@@ -1354,6 +1354,7 @@
         beta: beta[i], vBeta: vBetaSec[i], betaAdj: betaAdj[i],
         alpha: alpha[i],
         dist: dist[i],
+        vRaw: (cfg.distType === 'slope' && cfg.rows[i].vRaw != null) ? cfg.rows[i].vRaw : '',
         dx: dx[i], dy: dy[i], vdx: vdx[i], vdy: vdy[i],
         dxAdj: dxAdj[i], dyAdj: dyAdj[i],
         x: xs[i] + X0, y: ys[i] + Y0
@@ -1515,7 +1516,7 @@ function computeConnectingTraverse(cfg) {
   function toStrictNumber(v) { if (typeof v === 'boolean' || isBlank(v)) return NaN; if (typeof v === 'number') return isFinite(v) ? v : NaN; if (typeof v === 'string') { var t = v.replace(/^\s+|\s+$/g, ''); if (t === '') return NaN; var n = Number(t); return isFinite(n) ? n : NaN; } return NaN; }
   function norm360(deg) { var r = deg % 360; if (r < 0) r += 360; if (r >= 360 || r === 0) r = 0; return r; }
   function wrap180(deg) { var r = (((deg + 180) % 360) + 360) % 360 - 180; if (r === -180) r = 180; return r === 0 ? 0 : r; }
-  function makeEmptyRow(rawRow) { return { id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '', beta: null, vBeta: null, alpha: null, dist: null, dx: null, vdx: null, dy: null, vdy: null, x: null, y: null, bad: false, pending: false, msg: '' }; }
+  function makeEmptyRow(rawRow) { return { id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '', beta: null, vBeta: null, alpha: null, dist: null, vRaw: '', dx: null, vdx: null, dy: null, vdy: null, x: null, y: null, bad: false, pending: false, msg: '' }; }
   function appendMsg(rowObj, text) { rowObj.msg = rowObj.msg ? rowObj.msg + '；' + text : text; }
   var res = { ok: false, type: 'connecting', rows: [], sumD: null, fx: null, fy: null, f: null, K: null, wBeta: null, angleCount: 0, edgeCount: 0, wBetaAfter: null, methodNote: METHOD_NOTE, errors: [], warnings: [] };
   if (!cfg || typeof cfg !== 'object') { res.errors.push({ row: -1, text: '配置对象 cfg 无效' }); return res; }
@@ -1560,13 +1561,13 @@ function computeConnectingTraverse(cfg) {
     else if (betaVal < 0 || betaVal > 360) { outRow.bad = true; appendMsg(outRow, '观测角 beta 必须在 0~360° 之间'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行观测角超出 0~360°' }); }
     else outRow.beta = betaVal;
     betas.push(betaVal);
-    if (isLast) { if (!isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '末行 dist 必须为空'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行作为终点站不应填写 dist' }); } outRow.dist = null; }
+    if (isLast) { if (!isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '末行 dist 必须为空'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行作为终点站不应填写 dist' }); } outRow.dist = null; outRow.vRaw = ''; }
     else {
       if (isBlank(rawRow.dist)) { outRow.bad = true; appendMsg(outRow, '缺少出边距离'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行缺少 dist' }); dists.push(NaN); }
       else { var dRaw = toStrictNumber(rawRow.dist);
         if (!isFinite(dRaw) || dRaw <= 0) { outRow.bad = true; appendMsg(outRow, '边长必须大于 0'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行边长无效' }); dists.push(NaN); }
-        else if (distType === 'slope') { var vv = toStrictNumber(rawRow.vangle); if (cfg.vangleType === 'zenith') vv = 90 - vv; if (!isFinite(vv) || Math.abs(vv) >= 89.99995) { outRow.bad = true; appendMsg(outRow, '竖直角无效或接近 ±90°（改平后平距趋近 0）'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行竖直角无效或接近 ±90°' }); dists.push(NaN); } else { var hd = dRaw * Math.cos(vv * DEG2RAD); if (!isFinite(hd) || hd <= 0) { outRow.bad = true; appendMsg(outRow, '斜距改平后平距无效'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行改平后平距 <= 0' }); dists.push(NaN); } else { outRow.dist = hd; dists.push(hd); } } }
-        else { outRow.dist = dRaw; dists.push(dRaw); }
+        else if (distType === 'slope') { var vv = toStrictNumber(rawRow.vangle); if (cfg.vangleType === 'zenith') vv = 90 - vv; if (!isFinite(vv) || Math.abs(vv) >= 89.99995) { outRow.bad = true; appendMsg(outRow, '竖直角无效或接近 ±90°（改平后平距趋近 0）'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行竖直角无效或接近 ±90°' }); dists.push(NaN); } else { var hd = dRaw * Math.cos(vv * DEG2RAD); if (!isFinite(hd) || hd <= 0) { outRow.bad = true; appendMsg(outRow, '斜距改平后平距无效'); res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行改平后平距 <= 0' }); dists.push(NaN); } else { outRow.dist = hd; outRow.vRaw = (rawRow.vRaw == null ? '' : rawRow.vRaw); dists.push(hd); } } }
+        else { outRow.dist = dRaw; outRow.vRaw = ''; dists.push(dRaw); }
       }
     }
   }
@@ -1987,7 +1988,8 @@ function computeConnectingTraverse(cfg) {
         endAlpha: C.parseAngle(el.endA0.value, mode).deg,
         angleType: el.angleType.value,
         distType: el.distType.value === 'slope' ? 'slope' : 'horizontal',
-        vangleType: el.vtype.value,
+        /* 不传 vangleType：上面 1925 行已把天顶距换算成竖直角口径，
+           再传一次 zenith 会让 core 二次 90−V（附合实测直接报错或算反）。 */
         angleUnit: closedAngleUnit(),
         rows: cfgRows
       });
@@ -3004,24 +3006,32 @@ function computeConnectingTraverse(cfg) {
 
   function resultTSV() {
     var lines = [];
-    if (isLoop()) {
-      lines.push(['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
-        'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)'].join('\t'));
-      if (lastRes && lastRes.ok && lastRes.rows) {
-        lastRes.rows.forEach(function (o) {
-          lines.push([o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha),
-            fx(o.dist), fx(o.dx), fmtSigned(o.vdx, 4), fx(o.dy), fmtSigned(o.vdy, 4), fx(o.x), fx(o.y)].join('\t'));
-        });
-        lines.push([(isClosed() ? '闭合检核' : '附合检核'), '', '', '', '', '', '', '', '', '', fx(lastRes.endX), fx(lastRes.endY)].join('\t'));
-      }
-      return lines.join('\r\n');
-    }
     /* 斜距模式多一列「竖直读数」：平距是算出来的，原始竖直读数不跟着走，
        以后复核就不知道当时量的是什么。平距模式不加列，保持原结构。 */
     var slopeCol = el.distType.value === 'slope';
     /* 列名带口径：同一个数字 30，在竖直角下和天顶距下差 60°，
        导出文件自己得说清按哪种读的，否则复核必错。 */
     var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
+    if (isLoop()) {
+      lines.push((slopeCol
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+        : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
+      if (lastRes && lastRes.ok && lastRes.rows) {
+        lastRes.rows.forEach(function (o) {
+          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
+          if (slopeCol) cells.push(o.vRaw == null ? '' : String(o.vRaw));
+          cells.push(fx(o.dx), fmtSigned(o.vdx, 4), fx(o.dy), fmtSigned(o.vdy, 4), fx(o.x), fx(o.y));
+          lines.push(cells.join('\t'));
+        });
+        var checkCells = [(isClosed() ? '闭合检核' : '附合检核'), '', '', '', '', ''];
+        if (slopeCol) checkCells.push('');
+        checkCells.push('', '', '', '', fx(lastRes.endX), fx(lastRes.endY));
+        lines.push(checkCells.join('\t'));
+      }
+      return lines.join('\r\n');
+    }
     lines.push((slopeCol
       ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
@@ -3923,6 +3933,9 @@ function computeConnectingTraverse(cfg) {
     var mode = el.angMode.value;
     var a0deg = C.parseAngle(el.a0.value, mode).deg;
     var out = [];
+    /* 斜距模式带「竖直读数」列（与 CSV 同口径）；平距模式列结构不变 */
+    var slopeCol = el.distType.value === 'slope';
+    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
     if (isLoop()) {
       if (!res.ok) return null;
       out.push([(isClosed() ? '闭合导线' : '附合导线') + '计算成果表']);
@@ -3933,13 +3946,21 @@ function computeConnectingTraverse(cfg) {
                 '   等级=' + normState.closedLevel]);
       out.push([(document.getElementById('basis').textContent || '').trim()]);
       out.push([]);
-      out.push(['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
-        'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
+      out.push(slopeCol
+        ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
+        : ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)',
+            'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
       res.rows.forEach(function (o) {
-        out.push([o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha),
-          fx(o.dist), fx(o.dx), C.fmtFixed(o.vdx, 4), fx(o.dy), C.fmtFixed(o.vdy, 4), fx(o.x), fx(o.y)]);
+        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(o.alpha), fx(o.dist)];
+        if (slopeCol) row.push(o.vRaw == null ? '' : String(o.vRaw));
+        row.push(fx(o.dx), C.fmtFixed(o.vdx, 4), fx(o.dy), C.fmtFixed(o.vdy, 4), fx(o.x), fx(o.y));
+        out.push(row);
       });
-      out.push(['合计', '', '', '', '', fx(res.totalDist), '', '', '', '', fx(res.endX), fx(res.endY)]);
+      var sumRow = ['合计', '', '', '', '', fx(res.totalDist)];
+      if (slopeCol) sumRow.push('');
+      sumRow.push('', '', '', '', fx(res.endX), fx(res.endY));
+      out.push(sumRow);
       out.push([]);
       out.push(['角度闭合差 Wβ(″)', C.fmtFixed(res.WbetaSec, 1)]);
       out.push(['全长闭合差 f(m)', fx(res.f, 4)]);
@@ -3952,9 +3973,6 @@ function computeConnectingTraverse(cfg) {
               '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—')]);
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
-    /* 斜距模式带「竖直读数」列（与 CSV 同口径）；平距模式列结构不变 */
-    var slopeCol = el.distType.value === 'slope';
-    var vLabel = '竖直读数(' + (el.vtype.value === 'zenith' ? '天顶距' : '竖直角') + ')';
     out.push(slopeCol
       ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']
       : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
@@ -3980,8 +3998,10 @@ function computeConnectingTraverse(cfg) {
     var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
-      /* 竖直角是度分秒文本：告诉 xlsx 写入器第 4 列（下标 3）按文本写，别套数字格式 */
-      var xlsOpts = (!isLoop() && el.distType.value === 'slope') ? { textColIndices: [0, 1, 3] } : undefined;
+      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 3，闭合/附合下标 6） */
+      var xlsOpts = (el.distType.value === 'slope')
+        ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 3] }
+        : null;
       downloadXlsx(rows2, name, xlsOpts);
       setMsg('ok', '已导出 ' + name);
     } catch (e) {

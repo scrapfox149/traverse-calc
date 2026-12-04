@@ -39,4 +39,12 @@ scripts.forEach((s, i) => {
   console.log((found ? 'PASS 存在 ' : 'FAIL 缺失 ') + fn);
 });
 
-process.exit(missing.length || dup.length || !ok ? 1 : 0);
+// 6) UI 调 core 时不能重复传 vangleType：render 已把天顶距换算成竖直角，
+//    再传一次 zenith 会让 core 二次 90−V（附合实测：报错或静默算反）
+const callBlocks = html.match(/compute(?:Connecting|Closed)Traverse\(\{[\s\S]*?\}\);/g) || [];
+const badCall = callBlocks.filter(function (b) { return /vangleType\s*:/.test(b); });
+console.log(badCall.length
+  ? 'FAIL 调用 core 时重复传 vangleType（' + badCall.length + ' 处）'
+  : 'PASS 调用 core 未重复传 vangleType（检查 ' + callBlocks.length + ' 处调用）');
+
+process.exit(missing.length || dup.length || !ok || badCall.length ? 1 : 0);
