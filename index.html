@@ -1341,6 +1341,7 @@
      rows[i] = 站在 P_i 观测的转折角 + P_i -> P_(i+1) 的边长（最后一行回到起点）。 */
   function computeClosedTraverse(cfg) {
     cfg = cfg || {};
+    if (cfg.adjMethod === 'rigorous') return computeClosedRigorous(cfg);
     var res = {
       ok: true, type: 'closed', rows: [], errors: [], warnings: [],
       methodNote: '规范未规定具体分配算式，本程序采用测量学通用近似平差'
@@ -1647,6 +1648,7 @@
 
 /* 附合导线核心（妹妹交付，隔离验证用，未进产品） */
 function computeConnectingTraverse(cfg) {
+  if (cfg && typeof cfg === 'object' && cfg.adjMethod === 'rigorous') return computeConnectingRigorous(cfg);
   var METHOD_NOTE = '规范未规定具体分配算式，本程序采用测量学通用近似平差';
   var DEG2RAD = Math.PI / 180;
   function isArray(v) { return Object.prototype.toString.call(v) === '[object Array]'; }
@@ -1758,6 +1760,1024 @@ function computeConnectingTraverse(cfg) {
   res.wBeta = wBetaSec; res.wBetaAfter = wBetaAfterSec;
   return res;
 }
+
+  /* ===== 严密平差核心（间接平差 / 高斯-牛顿加权最小二乘，纯计算，不碰 DOM） =====
+     设计来源：docs/严密平差-方案调研.md 第 2~4 节
+     四道数值稳定性防线：
+       1. 起点平移到原点 (X-X0, Y-Y0)，避免 1e8 级坐标吃精度；
+       2. 标准化权阵（σ0 = 1），N 全体元素统一量纲为 1/m²；
+       3. 初值取自近似平差，迭代上限 15 次、步长收敛阈值 1e-9 m；
+       4. Cholesky 非正定/边长趋零/发散保护，立即中止并报中文错误，返回值杜绝 undefined/NaN。 */
+
+  var RHO_SEC = (180 * 3600) / Math.PI;
+  var RIGOROUS_METHOD_NOTE = '采用间接平差法（加权最小二乘，GB 50026-2020 3.3.24 要求一级及以上采用严密平差，规范未规定具体算式）';
+
+  /* 对称正定稠密 Cholesky 分解：N = L * L^T
+     支持扁平 Float64Array / Array (t*t) 或二维数组 t×t；返回行主序下三角 Float64Array(t*t)，非正定返回 null */
+  function cholDecomp(N) {
+    if (!N || typeof N.length !== 'number') return null;
+    var t, flat, i, j, k;
+    if (N.length === 0) return new Float64Array(0);
+    if (Array.isArray(N) && Array.isArray(N[0])) {
+      t = N.length;
+      flat = new Float64Array(t * t);
+      for (i = 0; i < t; i++) {
+        if (!Array.isArray(N[i]) || N[i].length !== t) return null;
+        for (j = 0; j < t; j++) {
+          var v = N[i][j];
+          if (typeof v !== 'number' || !isFinite(v)) return null;
+          flat[i * t + j] = v;
+        }
+      }
+    } else {
+      t = Math.round(Math.sqrt(N.length));
+      if (t * t !== N.length) return null;
+      flat = N;
+    }
+    var maxDiag = 0;
+    for (i = 0; i < t; i++) {
+      var dVal = flat[i * t + i];
+      if (typeof dVal !== 'number' || !isFinite(dVal)) return null;
+      if (dVal > maxDiag) maxDiag = dVal;
+    }
+    if (maxDiag <= 1e-15) return null;
+    /* 相对 + 绝对双阈值：防高量级法方程（1e6 级）秩亏时浮点噪声 ~1e-10 穿过绝对阈值 1e-15 */
+    var tolDiag = Math.max(1e-15, maxDiag * 1e-12);
+    var L = new Float64Array(t * t);
+    for (i = 0; i < t; i++) {
+      for (j = 0; j <= i; j++) {
+        var sum = flat[i * t + j];
+        if (typeof sum !== 'number' || !isFinite(sum)) return null;
+        for (k = 0; k < j; k++) sum -= L[i * t + k] * L[j * t + k];
+        if (i === j) {
+          if (!isFinite(sum) || sum <= tolDiag) return null;
+          L[i * t + j] = Math.sqrt(sum);
+        } else {
+          var val = sum / L[j * t + j];
+          if (!isFinite(val)) return null;
+          L[i * t + j] = val;
+        }
+      }
+    }
+    return L;
+  }
+
+  /* Cholesky 前代 + 回代求解 (L * L^T) x = b；返回 Float64Array(t)，失败返回 null */
+  function cholSolve(L, b) {
+    if (!L || !b || typeof L.length !== 'number' || typeof b.length !== 'number') return null;
+    var t = b.length;
+    if (L.length !== t * t) return null;
+    if (t === 0) return new Float64Array(0);
+    var y = new Float64Array(t);
+    var x = new Float64Array(t);
+    var i, k, sum, diag;
+    for (i = 0; i < t; i++) {
+      diag = L[i * t + i];
+      if (!isFinite(diag) || Math.abs(diag) <= 1e-15) return null;
+      sum = b[i];
+      if (typeof sum !== 'number' || !isFinite(sum)) return null;
+      for (k = 0; k < i; k++) sum -= L[i * t + k] * y[k];
+      y[i] = sum / diag;
+      if (!isFinite(y[i])) return null;
+    }
+    for (i = t - 1; i >= 0; i--) {
+      diag = L[i * t + i];
+      sum = y[i];
+      for (k = i + 1; k < t; k++) sum -= L[k * t + i] * x[k];
+      x[i] = sum / diag;
+      if (!isFinite(x[i])) return null;
+    }
+    return x;
+  }
+
+  /* Cholesky 求逆矩阵 Q = (L * L^T)^(-1) = L^(-T) * L^(-1)；返回严格对称 Float64Array(t*t)，失败返回 null */
+  function cholInvert(L) {
+    if (!L || typeof L.length !== 'number') return null;
+    if (L.length === 0) return new Float64Array(0);
+    var t = Math.round(Math.sqrt(L.length));
+    if (t * t !== L.length) return null;
+    var Linv = new Float64Array(t * t);
+    var i, j, k, sum, diag;
+    for (i = 0; i < t; i++) {
+      diag = L[i * t + i];
+      if (!isFinite(diag) || Math.abs(diag) <= 1e-15) return null;
+      Linv[i * t + i] = 1 / diag;
+      for (j = i + 1; j < t; j++) {
+        var diagJ = L[j * t + j];
+        if (!isFinite(diagJ) || Math.abs(diagJ) <= 1e-15) return null;
+        sum = 0;
+        for (k = i; k < j; k++) sum -= L[j * t + k] * Linv[k * t + i];
+        Linv[j * t + i] = sum / diagJ;
+        if (!isFinite(Linv[j * t + i])) return null;
+      }
+    }
+    var Q = new Float64Array(t * t);
+    for (i = 0; i < t; i++) {
+      for (j = i; j < t; j++) {
+        sum = 0;
+        for (k = j; k < t; k++) sum += Linv[k * t + i] * Linv[k * t + j];
+        if (!isFinite(sum)) return null;
+        Q[i * t + j] = sum;
+        Q[j * t + i] = sum;
+      }
+    }
+    return Q;
+  }
+
+  /* 通用高斯-牛顿加权最小二乘引擎
+     model: { pts:[{x,y}], fixedMask:[bool], u1Dir:null|{idx,baseIdx,cos,sin}|[cos,sin],
+              angleObs:[{at,back,fwd,backAzFixed,fwdAzFixed,sign,obsDeg,sigmaSec}],
+              distObs:[{from,to,obsDist,sigmaM}], maxIter, tol }
+     返回: { ok, iter, r, vtpv, sigma0, pts, vAngSec, vDistM, Q, t, nObs, paramMap, errors } */
+  function solveTraverseLS(model) {
+    function failRes(msg) {
+      return {
+        ok: false, iter: 0, r: null, vtpv: null, sigma0: null,
+        pts: null, vAngSec: null, vDistM: null, Q: null,
+        t: 0, nObs: 0, paramMap: null,
+        errors: [{ row: -1, text: msg }]
+      };
+    }
+    if (!model || typeof model !== 'object') return failRes('平差模型参数无效');
+    var inPts = model.pts;
+    var fixedMask = model.fixedMask || [];
+    var angleObs = model.angleObs || [];
+    var distObs = model.distObs || [];
+    if (!Array.isArray(inPts) || inPts.length < 2) return failRes('点数不足，无法构建平差方程');
+
+    var nPts = inPts.length;
+    var maxIter = numStrict(model.maxIter);
+    if (!isFinite(maxIter) || maxIter < 1) maxIter = 15;
+    if (maxIter > 15) maxIter = 15;
+    maxIter = Math.floor(maxIter);
+    var tol = numStrict(model.tol);
+    if (!isFinite(tol) || tol <= 0) tol = 1e-9;
+
+    /* 解析闭合导线单自由度射线约束 u1Dir */
+    var rayIdx = -1, rayBase = 0, rayCos = 0, raySin = 0;
+    if (model.u1Dir != null) {
+      if (Array.isArray(model.u1Dir) && model.u1Dir.length >= 2) {
+        rayIdx = 1; rayBase = 0;
+        rayCos = numStrict(model.u1Dir[0]); raySin = numStrict(model.u1Dir[1]);
+      } else if (typeof model.u1Dir === 'object') {
+        rayIdx = (model.u1Dir.idx != null) ? model.u1Dir.idx : ((model.u1Dir.index != null) ? model.u1Dir.index : 1);
+        rayBase = (model.u1Dir.baseIdx != null) ? model.u1Dir.baseIdx : 0;
+        rayCos = numStrict(model.u1Dir.cos != null ? model.u1Dir.cos : model.u1Dir.dx);
+        raySin = numStrict(model.u1Dir.sin != null ? model.u1Dir.sin : model.u1Dir.dy);
+      }
+      var rayNorm = Math.hypot(rayCos, raySin);
+      if (!isFinite(rayNorm) || rayNorm < 1e-12 || rayIdx < 0 || rayIdx >= nPts || rayBase < 0 || rayBase >= nPts || rayIdx === rayBase) {
+        return failRes('射线约束方向 u1Dir 无效');
+      }
+      rayCos /= rayNorm; raySin /= rayNorm;
+    }
+
+    /* 校验初值坐标并平移到原点（防线 1：防 1e8 级大坐标吃小数） */
+    var i, j, k;
+    var ox = numStrict(inPts[0] && inPts[0].x), oy = numStrict(inPts[0] && inPts[0].y);
+    if (!isFinite(ox) || !isFinite(oy)) return failRes('起算点初值坐标无效');
+    var rx = new Float64Array(nPts);
+    var ry = new Float64Array(nPts);
+    for (i = 0; i < nPts; i++) {
+      var px = numStrict(inPts[i] && inPts[i].x);
+      var py = numStrict(inPts[i] && inPts[i].y);
+      if (!isFinite(px) || !isFinite(py)) return failRes('第 ' + (i + 1) + ' 个点初值坐标无效');
+      rx[i] = px - ox;
+      ry[i] = py - oy;
+    }
+
+    /* 若存在射线约束，确保该点严格落在基点出发的射线上，并记录标量距离 uRay */
+    var uRay = 0;
+    if (rayIdx >= 0) {
+      uRay = (rx[rayIdx] - rx[rayBase]) * rayCos + (ry[rayIdx] - ry[rayBase]) * raySin;
+      if (!isFinite(uRay) || Math.abs(uRay) <= 1e-9) {
+        return failRes('几何构型退化或边长趋零，法方程不可解');
+      }
+      rx[rayIdx] = rx[rayBase] + uRay * rayCos;
+      ry[rayIdx] = ry[rayBase] + uRay * raySin;
+    }
+
+    /* 分配未知数索引 */
+    var paramMap = new Array(nPts);
+    var t = 0;
+    for (i = 0; i < nPts; i++) {
+      if (fixedMask[i]) {
+        paramMap[i] = { kind: 'fixed', xCol: -1, yCol: -1, uCol: -1, cos: null, sin: null };
+      } else if (i === rayIdx) {
+        paramMap[i] = { kind: 'ray', xCol: -1, yCol: -1, uCol: t++, cos: rayCos, sin: raySin };
+      } else {
+        paramMap[i] = { kind: 'free', xCol: t++, yCol: t++, uCol: -1, cos: null, sin: null };
+      }
+    }
+    var nAng = angleObs.length, nDist = distObs.length, nObs = nAng + nDist;
+    if (t <= 0) return failRes('无待定未知数，无需平差');
+    var r = nObs - t;
+    if (r < 0) return failRes('多余观测数不足（r = ' + r + '），法方程秩亏不可解');
+
+    /* 校验观测值与先验中误差（防线 2：标准化权阵 σ0 = 1） */
+    var angW = new Float64Array(nAng);
+    for (i = 0; i < nAng; i++) {
+      var ao = angleObs[i];
+      if (!ao || !isFinite(numStrict(ao.obsDeg)) || !isFinite(numStrict(ao.sigmaSec)) || ao.sigmaSec <= 0) {
+        return failRes('第 ' + (i + 1) + ' 个角度观测值或先验中误差无效');
+      }
+      angW[i] = 1 / (ao.sigmaSec * ao.sigmaSec);
+    }
+    var distW = new Float64Array(nDist);
+    for (i = 0; i < nDist; i++) {
+      var dObs = distObs[i];
+      if (!dObs || !isFinite(numStrict(dObs.obsDist)) || dObs.obsDist <= 0 || !isFinite(numStrict(dObs.sigmaM)) || dObs.sigmaM <= 0) {
+        return failRes('第 ' + (i + 1) + ' 条边长观测值或先验中误差无效');
+      }
+      distW[i] = 1 / (dObs.sigmaM * dObs.sigmaM);
+    }
+
+    /* 辅助：将某点 (cx, cy) 偏导按映射累加到行向量 bRow（稀疏只记录非零列以提速） */
+    function addPointCoeff(bRow, pIdx, cx, cy) {
+      var pm = paramMap[pIdx];
+      if (!pm || pm.kind === 'fixed') return;
+      if (pm.kind === 'ray') {
+        bRow[pm.uCol] += cx * pm.cos + cy * pm.sin;
+      } else {
+        bRow[pm.xCol] += cx;
+        bRow[pm.yCol] += cy;
+      }
+    }
+
+    /* 在当前相对坐标 (rx, ry) 组装法方程 (N, W) 并同时计算自由项 l */
+    function assembleNormal() {
+      var N = new Float64Array(t * t);
+      var W = new Float64Array(t);
+      var bRow = new Float64Array(t);
+      var nonZero = [];
+      var mIdx, p, q, colA, colB, w, lVal, dx, dy, S0, az0Rad, cosA, sinA, aCoef, bCoef;
+
+      /* 1. 水平角误差方程（单位：″，权：1/″² → 法方程单位 1/m²） */
+      for (mIdx = 0; mIdx < nAng; mIdx++) {
+        var ao = angleObs[mIdx];
+        var at = ao.at;
+        var sgn = ao.sign === -1 ? -1 : 1;
+        var backAzDeg, fwdAzDeg;
+        bRow.fill(0);
+        nonZero.length = 0;
+
+        /* 后视方向 */
+        if (ao.backAzFixed != null && isFinite(numStrict(ao.backAzFixed))) {
+          backAzDeg = norm360(ao.backAzFixed);
+        } else {
+          dx = rx[ao.back] - rx[at];
+          dy = ry[ao.back] - ry[at];
+          S0 = Math.hypot(dx, dy);
+          if (!isFinite(S0) || S0 <= 1e-9) return { ok: false, msg: '几何构型退化或边长趋零，法方程不可解' };
+          az0Rad = Math.atan2(dy, dx);
+          backAzDeg = norm360(az0Rad * R2D);
+          aCoef = RHO_SEC * Math.sin(az0Rad) / S0;
+          bCoef = -RHO_SEC * Math.cos(az0Rad) / S0;
+          addPointCoeff(bRow, at, -sgn * aCoef, -sgn * bCoef);
+          addPointCoeff(bRow, ao.back, sgn * aCoef, sgn * bCoef);
+        }
+
+        /* 前视方向 */
+        if (ao.fwdAzFixed != null && isFinite(numStrict(ao.fwdAzFixed))) {
+          fwdAzDeg = norm360(ao.fwdAzFixed);
+        } else {
+          dx = rx[ao.fwd] - rx[at];
+          dy = ry[ao.fwd] - ry[at];
+          S0 = Math.hypot(dx, dy);
+          if (!isFinite(S0) || S0 <= 1e-9) return { ok: false, msg: '几何构型退化或边长趋零，法方程不可解' };
+          az0Rad = Math.atan2(dy, dx);
+          fwdAzDeg = norm360(az0Rad * R2D);
+          aCoef = RHO_SEC * Math.sin(az0Rad) / S0;
+          bCoef = -RHO_SEC * Math.cos(az0Rad) / S0;
+          addPointCoeff(bRow, at, sgn * aCoef, sgn * bCoef);
+          addPointCoeff(bRow, ao.fwd, -sgn * aCoef, -sgn * bCoef);
+        }
+
+        var beta0Deg = norm360(sgn * (fwdAzDeg - backAzDeg));
+        lVal = wrap180(ao.obsDeg - beta0Deg) * 3600;
+        w = angW[mIdx];
+
+        for (p = 0; p < t; p++) { if (bRow[p] !== 0) nonZero.push(p); }
+        for (p = 0; p < nonZero.length; p++) {
+          colA = nonZero[p];
+          var bw = bRow[colA] * w;
+          W[colA] += bw * lVal;
+          for (q = p; q < nonZero.length; q++) {
+            colB = nonZero[q];
+            var inc = bw * bRow[colB];
+            N[colA * t + colB] += inc;
+            if (colA !== colB) N[colB * t + colA] += inc;
+          }
+        }
+      }
+
+      /* 2. 边长误差方程（单位：m，权：1/m² → 法方程单位 1/m²） */
+      for (mIdx = 0; mIdx < nDist; mIdx++) {
+        var dObs = distObs[mIdx];
+        dx = rx[dObs.to] - rx[dObs.from];
+        dy = ry[dObs.to] - ry[dObs.from];
+        S0 = Math.hypot(dx, dy);
+        if (!isFinite(S0) || S0 <= 1e-9) return { ok: false, msg: '几何构型退化或边长趋零，法方程不可解' };
+        cosA = dx / S0;
+        sinA = dy / S0;
+        bRow.fill(0);
+        nonZero.length = 0;
+        addPointCoeff(bRow, dObs.from, -cosA, -sinA);
+        addPointCoeff(bRow, dObs.to, cosA, sinA);
+
+        lVal = dObs.obsDist - S0;
+        w = distW[mIdx];
+        for (p = 0; p < t; p++) { if (bRow[p] !== 0) nonZero.push(p); }
+        for (p = 0; p < nonZero.length; p++) {
+          colA = nonZero[p];
+          var bwD = bRow[colA] * w;
+          W[colA] += bwD * lVal;
+          for (q = p; q < nonZero.length; q++) {
+            colB = nonZero[q];
+            var incD = bwD * bRow[colB];
+            N[colA * t + colB] += incD;
+            if (colA !== colB) N[colB * t + colA] += incD;
+          }
+        }
+      }
+      return { ok: true, N: N, W: W };
+    }
+
+    /* 高斯-牛顿迭代 */
+    var iter = 0, converged = false, lastL = null;
+    for (iter = 1; iter <= maxIter; iter++) {
+      var asm = assembleNormal();
+      if (!asm.ok) return failRes(asm.msg);
+      var L = cholDecomp(asm.N);
+      if (!L) return failRes('几何构型退化或边长趋零，法方程不可解');
+      var step = cholSolve(L, asm.W);
+      if (!step) return failRes('法方程回代求解失败，几何构型可能病态');
+
+      var maxStep = 0;
+      for (i = 0; i < t; i++) {
+        if (!isFinite(step[i])) return failRes('平差迭代出现非有限值，已中止');
+        var aStep = Math.abs(step[i]);
+        if (aStep > maxStep) maxStep = aStep;
+      }
+
+      /* 更新相对坐标（射线约束点由标量 uRay 严格重建，避免横向浮点漂移） */
+      for (i = 0; i < nPts; i++) {
+        var pm = paramMap[i];
+        if (pm.kind === 'ray') {
+          uRay += step[pm.uCol];
+          if (!isFinite(uRay) || Math.abs(uRay) <= 1e-9) {
+            return failRes('几何构型退化或边长趋零，法方程不可解');
+          }
+          rx[i] = rx[rayBase] + uRay * rayCos;
+          ry[i] = ry[rayBase] + uRay * raySin;
+        } else if (pm.kind === 'free') {
+          rx[i] += step[pm.xCol];
+          ry[i] += step[pm.yCol];
+        }
+      }
+
+      lastL = L;
+      if (maxStep < tol) { converged = true; break; }
+    }
+
+    if (!converged) {
+      return failRes('高斯-牛顿迭代超过上限（' + maxIter + ' 次）仍未收敛，请检查是否存在粗差或几何畸形');
+    }
+
+    /* 在最终收敛坐标处重算一次 N 与 Q = N^(-1)，确保协因数阵与最终平差坐标严格自洽 */
+    var finalAsm = assembleNormal();
+    if (!finalAsm.ok) return failRes(finalAsm.msg);
+    var finalL = cholDecomp(finalAsm.N);
+    if (!finalL) return failRes('几何构型退化或边长趋零，法方程不可解');
+    var Q = cholInvert(finalL);
+    if (!Q) return failRes('协因数阵求逆失败，法方程病态');
+
+    /* 在最终收敛坐标处反算真实观测残差 V = f(X_hat) - L 与 V^T P V */
+    var vAngSec = new Array(nAng);
+    var vDistM = new Array(nDist);
+    var vtpv = 0;
+    for (i = 0; i < nAng; i++) {
+      var aoF = angleObs[i];
+      var sgnF = aoF.sign === -1 ? -1 : 1;
+      var backDegF, fwdDegF, dxF, dyF, sF;
+      if (aoF.backAzFixed != null && isFinite(numStrict(aoF.backAzFixed))) {
+        backDegF = norm360(aoF.backAzFixed);
+      } else {
+        dxF = rx[aoF.back] - rx[aoF.at]; dyF = ry[aoF.back] - ry[aoF.at];
+        sF = Math.hypot(dxF, dyF);
+        if (!isFinite(sF) || sF <= 1e-9) return failRes('平差后边长趋零，结果无效');
+        backDegF = norm360(Math.atan2(dyF, dxF) * R2D);
+      }
+      if (aoF.fwdAzFixed != null && isFinite(numStrict(aoF.fwdAzFixed))) {
+        fwdDegF = norm360(aoF.fwdAzFixed);
+      } else {
+        dxF = rx[aoF.fwd] - rx[aoF.at]; dyF = ry[aoF.fwd] - ry[aoF.at];
+        sF = Math.hypot(dxF, dyF);
+        if (!isFinite(sF) || sF <= 1e-9) return failRes('平差后边长趋零，结果无效');
+        fwdDegF = norm360(Math.atan2(dyF, dxF) * R2D);
+      }
+      var betaHatDeg = norm360(sgnF * (fwdDegF - backDegF));
+      var vSec = wrap180(betaHatDeg - aoF.obsDeg) * 3600;
+      if (Math.abs(vSec) < 1e-13) vSec = 0;
+      vAngSec[i] = vSec;
+      vtpv += vSec * vSec * angW[i];
+    }
+    for (i = 0; i < nDist; i++) {
+      var dObsF = distObs[i];
+      var sHat = Math.hypot(rx[dObsF.to] - rx[dObsF.from], ry[dObsF.to] - ry[dObsF.from]);
+      var vM = sHat - dObsF.obsDist;
+      if (Math.abs(vM) < 1e-15) vM = 0;
+      vDistM[i] = vM;
+      vtpv += vM * vM * distW[i];
+    }
+
+    var sigma0 = r > 0 ? Math.sqrt(Math.max(0, vtpv) / r) : null;
+    var outPts = new Array(nPts);
+    for (i = 0; i < nPts; i++) {
+      outPts[i] = { x: rx[i] + ox, y: ry[i] + oy };
+    }
+
+    return {
+      ok: true,
+      iter: iter,
+      r: r,
+      vtpv: vtpv,
+      sigma0: sigma0,
+      pts: outPts,
+      vAngSec: vAngSec,
+      vDistM: vDistM,
+      Q: Q,
+      t: t,
+      nObs: nObs,
+      paramMap: paramMap,
+      errors: []
+    };
+  }
+
+  /* 内部辅助：解析严密平差先验定权参数 {mBeta(″), mSa(mm), mSb(ppm)} */
+  function resolveRigorousPrior(cfg) {
+    var pr = (cfg && cfg.prior && typeof cfg.prior === 'object') ? cfg.prior : {};
+    var lv = null;
+    if (cfg && cfg.normKey && cfg.level && CLOSED_NORMS[cfg.normKey] && CLOSED_NORMS[cfg.normKey].levels) {
+      lv = CLOSED_NORMS[cfg.normKey].levels[cfg.level] || null;
+    }
+    function pickRaw(keys) {
+      for (var k = 0; k < keys.length; k++) {
+        var src = keys[k][0], name = keys[k][1];
+        if (src && src[name] !== undefined && src[name] !== null && String(src[name]).trim() !== '') {
+          return src[name];
+        }
+      }
+      return null;
+    }
+    var rawMb = pickRaw([[cfg, 'mBeta'], [pr, 'mBeta'], [cfg, 'mb']]);
+    var rawSa = pickRaw([[cfg, 'mSa'], [pr, 'mSa'], [cfg, 'mS'], [cfg, 'ms']]);
+    var rawSb = pickRaw([[cfg, 'mSb'], [pr, 'mSb'], [cfg, 'mppm']]);
+
+    var mBeta = (rawMb !== null) ? numStrict(rawMb) : (lv ? lv.mBeta : 5);
+    var mSa = (rawSa !== null) ? numStrict(rawSa) : (lv ? lv.distErr : 15);
+    var mSb = (rawSb !== null) ? numStrict(rawSb) : 0;
+
+    if (!isFinite(mBeta) || mBeta <= 0) return { ok: false, msg: '测角先验中误差 mBeta 必须为正数' };
+    if (!isFinite(mSa) || mSa < 0) return { ok: false, msg: '测距固定误差 mSa 必须为非负数' };
+    if (!isFinite(mSb) || mSb < 0) return { ok: false, msg: '测距比例误差系数 mSb（ppm）必须为非负数' };
+    if (mSa === 0 && mSb === 0) return { ok: false, msg: '测距先验误差 mSa 与 mSb 不能同时为 0' };
+    return { ok: true, mBeta: mBeta, mSa: mSa, mSb: mSb };
+  }
+
+  /* 内部辅助：由协因数阵 Q 计算各待定点误差椭圆与各平差边中误差 */
+  function evalRigorousPrecision(ls, ids, edgePairs, hatPts) {
+    var Q = ls.Q, t = ls.t, paramMap = ls.paramMap;
+    var mu = (ls.sigma0 != null && isFinite(ls.sigma0)) ? ls.sigma0 : 0;
+    var points = [];
+    var i, pm, qxx, qyy, qxy, K, eSq, fSq, phiDeg;
+    for (i = 0; i < paramMap.length; i++) {
+      pm = paramMap[i];
+      if (pm.kind === 'fixed') continue;
+      if (pm.kind === 'ray') {
+        var quu = Q[pm.uCol * t + pm.uCol];
+        qxx = pm.cos * pm.cos * quu;
+        qyy = pm.sin * pm.sin * quu;
+        qxy = pm.cos * pm.sin * quu;
+      } else {
+        qxx = Q[pm.xCol * t + pm.xCol];
+        qyy = Q[pm.yCol * t + pm.yCol];
+        qxy = Q[pm.xCol * t + pm.yCol];
+      }
+      K = Math.sqrt((qxx - qyy) * (qxx - qyy) + 4 * qxy * qxy);
+      eSq = (qxx + qyy + K) * 0.5;
+      fSq = (qxx + qyy - K) * 0.5;
+      if (eSq < 0) eSq = 0;
+      if (fSq < 0) fSq = 0;
+      phiDeg = 0.5 * Math.atan2(2 * qxy, qxx - qyy) * R2D;
+      if (phiDeg < 0) phiDeg += 180;
+      if (phiDeg >= 180 || Math.abs(phiDeg) < 1e-12) phiDeg = 0;
+      points.push({
+        id: ids[i] != null ? String(ids[i]) : '',
+        mX: mu * Math.sqrt(Math.max(0, qxx)) * 1000,
+        mY: mu * Math.sqrt(Math.max(0, qyy)) * 1000,
+        mP: mu * Math.sqrt(Math.max(0, qxx + qyy)) * 1000,
+        mP_prior: Math.sqrt(Math.max(0, qxx + qyy)) * 1000,
+        E: mu * Math.sqrt(eSq) * 1000,
+        F: mu * Math.sqrt(fSq) * 1000,
+        phiE: phiDeg
+      });
+    }
+
+    /* 边长中误差与边长相对中误差 */
+    var edges = [];
+    var bRow = new Float64Array(t);
+    for (i = 0; i < edgePairs.length; i++) {
+      var ep = edgePairs[i];
+      var dx = hatPts[ep.to].x - hatPts[ep.from].x;
+      var dy = hatPts[ep.to].y - hatPts[ep.from].y;
+      var sHat = Math.hypot(dx, dy);
+      var cosA = sHat > 1e-12 ? dx / sHat : 0;
+      var sinA = sHat > 1e-12 ? dy / sHat : 0;
+      bRow.fill(0);
+      var pmFrom = paramMap[ep.from], pmTo = paramMap[ep.to];
+      if (pmFrom.kind === 'ray') bRow[pmFrom.uCol] += -cosA * pmFrom.cos - sinA * pmFrom.sin;
+      else if (pmFrom.kind === 'free') { bRow[pmFrom.xCol] += -cosA; bRow[pmFrom.yCol] += -sinA; }
+      if (pmTo.kind === 'ray') bRow[pmTo.uCol] += cosA * pmTo.cos + sinA * pmTo.sin;
+      else if (pmTo.kind === 'free') { bRow[pmTo.xCol] += cosA; bRow[pmTo.yCol] += sinA; }
+
+      var qS = 0, a, b;
+      for (a = 0; a < t; a++) {
+        if (bRow[a] === 0) continue;
+        var rowSum = 0;
+        for (b = 0; b < t; b++) {
+          if (bRow[b] !== 0) rowSum += Q[a * t + b] * bRow[b];
+        }
+        qS += bRow[a] * rowSum;
+      }
+      if (qS < 0) qS = 0;
+      var mS_m = mu * Math.sqrt(qS);
+      var mS_prior_mm = Math.sqrt(qS) * 1000;
+      var fromName = ids[ep.from] != null ? String(ids[ep.from]) : '';
+      var toName = ids[ep.to] != null ? String(ids[ep.to]) : '';
+      edges.push({
+        id: (fromName && toName) ? (fromName + '→' + toName) : fromName,
+        fromId: fromName,
+        toId: toName,
+        mS: mS_m * 1000,
+        mS_prior: mS_prior_mm,
+        relDenom: mS_m > 1e-15 ? (sHat / mS_m) : null
+      });
+    }
+    return { points: points, edges: edges };
+  }
+
+  /* 闭合导线严密平差入口（间接平差，约束 P1 沿 α01 射线移动） */
+  function computeClosedRigorous(cfg) {
+    cfg = cfg || {};
+    var approxCfg = {};
+    for (var k in cfg) {
+      if (Object.prototype.hasOwnProperty.call(cfg, k)) approxCfg[k] = cfg[k];
+    }
+    approxCfg.adjMethod = 'approx';
+    /* 取高精度初值：不因 coordDecimals 人为截断初值 */
+    approxCfg.coordDecimals = null;
+
+    var approx = computeClosedTraverse(approxCfg);
+    if (!approx.ok) {
+      approx.adjMethod = 'rigorous';
+      approx.methodNote = RIGOROUS_METHOD_NOTE;
+      approx.rigorous = null;
+      return approx;
+    }
+
+    var prior = resolveRigorousPrior(cfg);
+    if (!prior.ok) {
+      return {
+        ok: false, type: 'closed', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], WbetaSec: approx.WbetaSec, fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+        rigorous: null, errors: [{ row: -1, text: prior.msg }], warnings: approx.warnings.slice()
+      };
+    }
+
+    var n = approx.rows.length;
+    var X0 = approx.startX, Y0 = approx.startY;
+    var alpha01 = norm360(numStrict(cfg.alpha01));
+    var a01Rad = alpha01 * D2R;
+    var c01 = Math.cos(a01Rad), s01 = Math.sin(a01Rad);
+    var sgn = cfg.angleType === 'right' ? -1 : 1;
+
+    /* 组装初值点阵：P0 固定，P1 投影回 α01 射线，P2..P_{n-1} 取近似平差初值 */
+    var pts0 = new Array(n);
+    var fixedMask = new Array(n);
+    var ids = new Array(n);
+    var i;
+    pts0[0] = { x: X0, y: Y0 };
+    fixedMask[0] = true;
+    ids[0] = approx.rows[0].id;
+
+    var u1Init = (approx.rows[1].x - X0) * c01 + (approx.rows[1].y - Y0) * s01;
+    if (!isFinite(u1Init) || u1Init <= 1e-6) u1Init = approx.rows[0].dist;
+    pts0[1] = { x: X0 + u1Init * c01, y: Y0 + u1Init * s01 };
+    fixedMask[1] = false;
+    ids[1] = approx.rows[1].id;
+
+    for (i = 2; i < n; i++) {
+      pts0[i] = { x: approx.rows[i].x, y: approx.rows[i].y };
+      fixedMask[i] = false;
+      ids[i] = approx.rows[i].id;
+    }
+
+    /* 组装角度与边长观测方程 */
+    var angleObs = new Array(n);
+    var distObs = new Array(n);
+    var edgePairs = new Array(n);
+    for (i = 0; i < n; i++) {
+      var prev = (i - 1 + n) % n;
+      var next = (i + 1) % n;
+      var S = approx.rows[i].dist;
+      var mSi = (prior.mSa + prior.mSb * S / 1000) / 1000;
+      if (!isFinite(mSi) || mSi <= 0) {
+        return {
+          ok: false, type: 'closed', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+          rows: [], WbetaSec: approx.WbetaSec, fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+          rigorous: null, errors: [{ row: i, text: '第 ' + (i + 1) + ' 边测距先验中误差无效' }],
+          warnings: approx.warnings.slice()
+        };
+      }
+      angleObs[i] = {
+        at: i, back: prev, fwd: next,
+        backAzFixed: null, fwdAzFixed: null,
+        sign: sgn, obsDeg: approx.rows[i].beta, sigmaSec: prior.mBeta
+      };
+      distObs[i] = { from: i, to: next, obsDist: S, sigmaM: mSi };
+      edgePairs[i] = { from: i, to: next };
+    }
+
+    var ls = solveTraverseLS({
+      pts: pts0,
+      fixedMask: fixedMask,
+      u1Dir: { idx: 1, baseIdx: 0, cos: c01, sin: s01 },
+      angleObs: angleObs,
+      distObs: distObs,
+      maxIter: cfg.maxIter != null ? cfg.maxIter : 15,
+      tol: cfg.tol != null ? cfg.tol : 1e-9
+    });
+    if (!ls.ok) {
+      return {
+        ok: false, type: 'closed', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], WbetaSec: approx.WbetaSec, fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+        rigorous: null, errors: ls.errors, warnings: approx.warnings.slice()
+      };
+    }
+
+    /* 反算最终平差成果与精度评定 */
+    var hatPts = ls.pts;
+    var prec = evalRigorousPrecision(ls, ids, edgePairs, hatPts);
+    var outRows = new Array(n);
+    var sumDxAdj = 0, sumDyAdj = 0;
+    var alphaAdjArr = new Array(n);
+    var betaAdjArr = new Array(n);
+    for (i = 0; i < n; i++) {
+      var ar = approx.rows[i];
+      var nxt = (i + 1) % n;
+      var dxAdj = hatPts[nxt].x - hatPts[i].x;
+      var dyAdj = hatPts[nxt].y - hatPts[i].y;
+      var distAdj = Math.hypot(dxAdj, dyAdj);
+      var alphaAdj = norm360(Math.atan2(dyAdj, dxAdj) * R2D);
+      var vBeta = ls.vAngSec[i];
+      var vDist = ls.vDistM[i];
+      var betaAdj = ar.beta + vBeta / 3600;
+      alphaAdjArr[i] = alphaAdj;
+      betaAdjArr[i] = betaAdj;
+      sumDxAdj += dxAdj;
+      sumDyAdj += dyAdj;
+      outRows[i] = {
+        index: ar.index,
+        id: ar.id,
+        toId: ar.toId,
+        beta: ar.beta,
+        vBeta: vBeta,
+        betaAdj: betaAdj,
+        alpha: alphaAdj,
+        alphaAdj: alphaAdj,
+        dist: ar.dist,
+        distAdj: distAdj,
+        vDist: vDist,
+        slopeDist: ar.slopeDist,
+        vRaw: ar.vRaw,
+        dx: ar.dx,
+        dy: ar.dy,
+        vdx: dxAdj - ar.dx,
+        vdy: dyAdj - ar.dy,
+        dxAdj: dxAdj,
+        dyAdj: dyAdj,
+        x: hatPts[i].x,
+        y: hatPts[i].y
+      };
+    }
+
+    /* 用平差角检核闭合残差 */
+    var aCheck = alpha01;
+    for (i = 1; i < n; i++) aCheck = norm360(norm360(aCheck + 180) + sgn * betaAdjArr[i]);
+    var a0Post = norm360(norm360(aCheck + 180) + sgn * betaAdjArr[0]);
+    var WbetaPostSec = sgn * wrap180(a0Post - alpha01) * 3600;
+    if (Math.abs(WbetaPostSec) < 1e-12) WbetaPostSec = 0;
+
+    return {
+      ok: true,
+      type: 'closed',
+      adjMethod: 'rigorous',
+      methodNote: RIGOROUS_METHOD_NOTE,
+      rows: outRows,
+      errors: [],
+      warnings: approx.warnings.slice(),
+      angleUnit: approx.angleUnit,
+      angleDistMode: 'rigorous',
+      angleCount: approx.angleCount,
+      edgeCount: approx.edgeCount,
+      sumBeta: approx.sumBeta,
+      theoryBeta: approx.theoryBeta,
+      WbetaDeg: approx.WbetaDeg,
+      WbetaSec: approx.WbetaSec,
+      WbetaPostSec: WbetaPostSec,
+      totalDist: approx.totalDist,
+      fx: approx.fx,
+      fy: approx.fy,
+      f: approx.f,
+      fxPost: Math.abs(sumDxAdj) < 1e-14 ? 0 : sumDxAdj,
+      fyPost: Math.abs(sumDyAdj) < 1e-14 ? 0 : sumDyAdj,
+      K: approx.K,
+      Kdenom: approx.f > 0 ? approx.totalDist / approx.f : null,
+      startX: X0,
+      startY: Y0,
+      endX: hatPts[0].x,
+      endY: hatPts[0].y,
+      rigorous: {
+        iter: ls.iter,
+        r: ls.r,
+        vtpv: ls.vtpv,
+        sigma0: ls.sigma0,
+        prior: { mBeta: prior.mBeta, mSa: prior.mSa, mSb: prior.mSb },
+        points: prec.points,
+        edges: prec.edges
+      }
+    };
+  }
+
+  /* 附合导线严密平差入口（间接平差，起终点与起终方位角固定） */
+  function computeConnectingRigorous(cfg) {
+    if (!cfg || typeof cfg !== 'object') {
+      return {
+        ok: false, type: 'connecting', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], sumD: null, totalDist: null, WbetaSec: null, wBeta: null, wBetaAfter: null,
+        fx: null, fy: null, f: null, K: null, angleCount: 0, edgeCount: 0,
+        rigorous: null, errors: [{ row: -1, text: '配置对象 cfg 无效' }], warnings: []
+      };
+    }
+    var approxCfg = {};
+    for (var k in cfg) {
+      if (Object.prototype.hasOwnProperty.call(cfg, k)) approxCfg[k] = cfg[k];
+    }
+    approxCfg.adjMethod = 'approx';
+    if (approxCfg.distType === undefined || approxCfg.distType === null || approxCfg.distType === '') {
+      approxCfg.distType = 'horizontal';
+    }
+    if (approxCfg.angleUnit === undefined || approxCfg.angleUnit === null || approxCfg.angleUnit === '') {
+      approxCfg.angleUnit = 0;
+    }
+
+    var approx = computeConnectingTraverse(approxCfg);
+    if (!approx.ok) {
+      approx.adjMethod = 'rigorous';
+      approx.methodNote = RIGOROUS_METHOD_NOTE;
+      approx.WbetaSec = approx.wBeta;
+      approx.totalDist = approx.sumD;
+      approx.rigorous = null;
+      return approx;
+    }
+
+    var activeIdx = [];
+    var i;
+    for (i = 0; i < approx.rows.length; i++) {
+      if (!approx.rows[i].pending) activeIdx.push(i);
+    }
+    var n = activeIdx.length;
+    if (n < 3) {
+      return {
+        ok: false, type: 'connecting', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], sumD: approx.sumD, totalDist: approx.sumD,
+        WbetaSec: approx.wBeta, wBeta: approx.wBeta, wBetaAfter: approx.wBetaAfter,
+        fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+        angleCount: approx.angleCount, edgeCount: approx.edgeCount,
+        rigorous: null,
+        errors: [{ row: -1, text: '无待定点，无需平差（附合导线严密平差至少需要 3 个有效测站，当前 ' + n + ' 站）' }],
+        warnings: approx.warnings.slice()
+      };
+    }
+
+    var prior = resolveRigorousPrior(cfg);
+    if (!prior.ok) {
+      return {
+        ok: false, type: 'connecting', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], sumD: approx.sumD, totalDist: approx.sumD,
+        WbetaSec: approx.wBeta, wBeta: approx.wBeta, wBetaAfter: approx.wBetaAfter,
+        fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+        angleCount: approx.angleCount, edgeCount: approx.edgeCount,
+        rigorous: null, errors: [{ row: -1, text: prior.msg }], warnings: approx.warnings.slice()
+      };
+    }
+
+    var m = n - 1;
+    var x0 = numStrict(cfg.x0), y0 = numStrict(cfg.y0);
+    var endX = numStrict(cfg.endX), endY = numStrict(cfg.endY);
+    var alpha01 = norm360(numStrict(cfg.alpha01));
+    var endAlpha = norm360(numStrict(cfg.endAlpha));
+    var sgn = cfg.angleType === 'right' ? -1 : 1;
+
+    /* 组装初值点阵：P0 与 P_{n-1} 固定，中间 P1..P_{n-2} 取近似平差坐标作初值 */
+    var pts0 = new Array(n);
+    var fixedMask = new Array(n);
+    var ids = new Array(n);
+    for (i = 0; i < n; i++) {
+      var ar = approx.rows[activeIdx[i]];
+      ids[i] = ar.id;
+      if (i === 0) {
+        pts0[i] = { x: x0, y: y0 };
+        fixedMask[i] = true;
+      } else if (i === n - 1) {
+        pts0[i] = { x: endX, y: endY };
+        fixedMask[i] = true;
+      } else {
+        pts0[i] = { x: ar.x, y: ar.y };
+        fixedMask[i] = false;
+      }
+    }
+
+    /* 组装角度观测（n 个）与边长观测（m = n-1 条） */
+    var angleObs = new Array(n);
+    for (i = 0; i < n; i++) {
+      var arAng = approx.rows[activeIdx[i]];
+      if (i === 0) {
+        angleObs[i] = {
+          at: 0, back: -1, fwd: 1,
+          backAzFixed: alpha01, fwdAzFixed: null,
+          sign: sgn, obsDeg: arAng.beta, sigmaSec: prior.mBeta
+        };
+      } else if (i === n - 1) {
+        angleObs[i] = {
+          at: n - 1, back: n - 2, fwd: -1,
+          backAzFixed: null, fwdAzFixed: endAlpha,
+          sign: sgn, obsDeg: arAng.beta, sigmaSec: prior.mBeta
+        };
+      } else {
+        angleObs[i] = {
+          at: i, back: i - 1, fwd: i + 1,
+          backAzFixed: null, fwdAzFixed: null,
+          sign: sgn, obsDeg: arAng.beta, sigmaSec: prior.mBeta
+        };
+      }
+    }
+
+    var distObs = new Array(m);
+    var edgePairs = new Array(m);
+    for (i = 0; i < m; i++) {
+      var S = approx.rows[activeIdx[i]].dist;
+      var mSi = (prior.mSa + prior.mSb * S / 1000) / 1000;
+      if (!isFinite(mSi) || mSi <= 0) {
+        return {
+          ok: false, type: 'connecting', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+          rows: [], sumD: approx.sumD, totalDist: approx.sumD,
+          WbetaSec: approx.wBeta, wBeta: approx.wBeta, wBetaAfter: approx.wBetaAfter,
+          fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+          angleCount: approx.angleCount, edgeCount: approx.edgeCount,
+          rigorous: null, errors: [{ row: activeIdx[i], text: '第 ' + (activeIdx[i] + 1) + ' 边测距先验中误差无效' }],
+          warnings: approx.warnings.slice()
+        };
+      }
+      distObs[i] = { from: i, to: i + 1, obsDist: S, sigmaM: mSi };
+      edgePairs[i] = { from: i, to: i + 1 };
+    }
+
+    var ls = solveTraverseLS({
+      pts: pts0,
+      fixedMask: fixedMask,
+      u1Dir: null,
+      angleObs: angleObs,
+      distObs: distObs,
+      maxIter: cfg.maxIter != null ? cfg.maxIter : 15,
+      tol: cfg.tol != null ? cfg.tol : 1e-9
+    });
+    if (!ls.ok) {
+      return {
+        ok: false, type: 'connecting', adjMethod: 'rigorous', methodNote: RIGOROUS_METHOD_NOTE,
+        rows: [], sumD: approx.sumD, totalDist: approx.sumD,
+        WbetaSec: approx.wBeta, wBeta: approx.wBeta, wBetaAfter: approx.wBetaAfter,
+        fx: approx.fx, fy: approx.fy, f: approx.f, K: approx.K,
+        angleCount: approx.angleCount, edgeCount: approx.edgeCount,
+        rigorous: null, errors: ls.errors, warnings: approx.warnings.slice()
+      };
+    }
+
+    /* 反算最终成果与精度评定 */
+    var hatPts = ls.pts;
+    var prec = evalRigorousPrecision(ls, ids, edgePairs, hatPts);
+    var outRows = new Array(approx.rows.length);
+    for (i = 0; i < approx.rows.length; i++) {
+      var orig = approx.rows[i];
+      outRows[i] = {
+        id: orig.id,
+        beta: orig.beta,
+        vBeta: null,
+        betaAdj: null,
+        alpha: null,
+        alphaAdj: null,
+        dist: orig.dist,
+        distAdj: null,
+        vDist: null,
+        slopeDist: orig.slopeDist,
+        vRaw: orig.vRaw,
+        dx: null,
+        vdx: null,
+        dxAdj: null,
+        dy: null,
+        vdy: null,
+        dyAdj: null,
+        x: null,
+        y: null,
+        bad: orig.bad,
+        pending: orig.pending,
+        msg: orig.msg
+      };
+    }
+
+    var curBack = alpha01;
+    var alphaEndPost = endAlpha;
+    for (i = 0; i < n; i++) {
+      var rowIdx = activeIdx[i];
+      var src = approx.rows[rowIdx];
+      var dst = outRows[rowIdx];
+      var vBeta = ls.vAngSec[i];
+      var betaAdj = src.beta + vBeta / 3600;
+      dst.vBeta = vBeta;
+      dst.betaAdj = betaAdj;
+      dst.x = hatPts[i].x;
+      dst.y = hatPts[i].y;
+
+      var fwdCheck = sgn === 1 ? norm360(curBack + betaAdj) : norm360(curBack - betaAdj);
+      if (i === n - 1) alphaEndPost = fwdCheck;
+      curBack = norm360(fwdCheck + 180);
+
+      if (i < m) {
+        var dxAdj = hatPts[i + 1].x - hatPts[i].x;
+        var dyAdj = hatPts[i + 1].y - hatPts[i].y;
+        var distAdj = Math.hypot(dxAdj, dyAdj);
+        var alphaAdj = norm360(Math.atan2(dyAdj, dxAdj) * R2D);
+        dst.alpha = alphaAdj;
+        dst.alphaAdj = alphaAdj;
+        dst.distAdj = distAdj;
+        dst.vDist = ls.vDistM[i];
+        dst.dx = src.dx;
+        dst.dy = src.dy;
+        dst.vdx = dxAdj - src.dx;
+        dst.vdy = dyAdj - src.dy;
+        dst.dxAdj = dxAdj;
+        dst.dyAdj = dyAdj;
+      } else {
+        dst.alpha = endAlpha;
+        dst.alphaAdj = endAlpha;
+      }
+    }
+
+    var wBetaAfterSec = wrap180(alphaEndPost - endAlpha) * 3600;
+    if (Math.abs(wBetaAfterSec) < 1e-11) wBetaAfterSec = 0;
+
+    return {
+      ok: true,
+      type: 'connecting',
+      adjMethod: 'rigorous',
+      methodNote: RIGOROUS_METHOD_NOTE,
+      rows: outRows,
+      sumD: approx.sumD,
+      totalDist: approx.sumD,
+      fx: approx.fx,
+      fy: approx.fy,
+      f: approx.f,
+      K: approx.K,
+      Kdenom: approx.f > 0 ? approx.sumD / approx.f : null,
+      wBeta: approx.wBeta,
+      WbetaSec: approx.wBeta,
+      wBetaAfter: wBetaAfterSec,
+      angleCount: approx.angleCount,
+      edgeCount: approx.edgeCount,
+      errors: [],
+      warnings: approx.warnings.slice(),
+      rigorous: {
+        iter: ls.iter,
+        r: ls.r,
+        vtpv: ls.vtpv,
+        sigma0: ls.sigma0,
+        prior: { mBeta: prior.mBeta, mSa: prior.mSa, mSb: prior.mSb },
+        points: prec.points,
+        edges: prec.edges
+      }
+    };
+  }
 
   /* ---------- 导入解析（2026-12-02 加竖直角列） ----------
      纯函数：文本 / 二维数组 → {angle, dist, vangle}，不碰 DOM，可单独测试。
@@ -1922,6 +2942,12 @@ function computeConnectingTraverse(cfg) {
     computeClosedTraverse: computeClosedTraverse,
     checkClosedLimits: checkClosedLimits,
     computeConnectingTraverse: computeConnectingTraverse,
+    cholDecomp: cholDecomp,
+    cholSolve: cholSolve,
+    cholInvert: cholInvert,
+    solveTraverseLS: solveTraverseLS,
+    computeClosedRigorous: computeClosedRigorous,
+    computeConnectingRigorous: computeConnectingRigorous,
     CLOSED_NORMS: CLOSED_NORMS,
     CLOSED_LEVELS: CLOSED_LEVELS,
     wrap180: wrap180,
