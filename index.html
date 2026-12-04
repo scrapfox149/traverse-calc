@@ -3661,10 +3661,16 @@ function computeConnectingTraverse(cfg) {
     return C.fmtFixed(v, 1);
   }
 
+  /* 竖直读数列名唯一口径来源：界面结果表 / 打印 / 复制 / CSV / xlsx 全部共用 */
+  function vColLabel(vtype) {
+    return '竖直读数(' + (vtype === 'zenith' ? '天顶距' : '竖直角') + ')';
+  }
+
   /* 结果表头：支导线 7 列（斜距 9 列，末列斜距） / 闭合附合 11 列（斜距 13 列，末列斜距） */
   function renderResHead() {
     if (!el.resHead) return;
     var slope = el.distType.value === 'slope';
+    var vLabel = vColLabel(el.vtype ? el.vtype.value : 'vangle');
     if (isLoop()) {
       el.resHead.innerHTML = '<tr>'
         + '<th style="width:84px">点号</th>'
@@ -3672,7 +3678,7 @@ function computeConnectingTraverse(cfg) {
         + '<th class="num">vβ（″）</th>'
         + '<th class="num">方位角 α</th>'
         + '<th class="num">边长（m）</th>'
-        + (slope ? '<th class="num">竖直读数</th>' : '')
+        + (slope ? '<th class="num">' + esc(vLabel) + '</th>' : '')
         + '<th class="num">ΔX（m）</th>'
         + '<th class="num">vΔx（m）</th>'
         + '<th class="num">ΔY（m）</th>'
@@ -3686,7 +3692,7 @@ function computeConnectingTraverse(cfg) {
         + '<th style="width:96px">点号</th>'
         + '<th class="num">方位角 α</th>'
         + '<th class="num">边长（m）</th>'
-        + (slope ? '<th class="num">竖直读数</th>' : '')
+        + (slope ? '<th class="num">' + esc(vLabel) + '</th>' : '')
         + '<th class="num">X 增量 ΔX（m）</th>'
         + '<th class="num">Y 增量 ΔY（m）</th>'
         + '<th class="num">X 坐标·北（m）</th>'
@@ -4480,7 +4486,7 @@ function computeConnectingTraverse(cfg) {
     /* 列名带口径：同一个数字 30，在竖直角下和天顶距下差 60°，
        导出文件自己得说清按哪种读的，否则复核必错（按结果快照口径，防防抖竞态）。 */
     var vtypeSnap = (lastRes && lastRes.vtype) ? lastRes.vtype : el.vtype.value;
-    var vLabel = '竖直读数(' + (vtypeSnap === 'zenith' ? '天顶距' : '竖直角') + ')';
+    var vLabel = vColLabel(vtypeSnap);
     if (isLoop()) {
       lines.push((slopeCol
         ? ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', vLabel,
@@ -5428,8 +5434,9 @@ function computeConnectingTraverse(cfg) {
     var out = [];
     /* 斜距模式带「竖直读数」列与末列「斜距(m)」（现有列序不变），并附改平口径与算式 */
     var slopeCol = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
-    var isZen = ((lastRes && lastRes.vtype) ? lastRes.vtype : el.vtype.value) === 'zenith';
-    var vLabel = '竖直读数(' + (isZen ? '天顶距' : '竖直角') + ')';
+    var vtypeSnap = (lastRes && lastRes.vtype) ? lastRes.vtype : el.vtype.value;
+    var isZen = vtypeSnap === 'zenith';
+    var vLabel = vColLabel(vtypeSnap);
     var slopeInfoNote = slopeCol
       ? ('   竖直读数=' + (isZen ? '天顶距' : '竖直角') +
          '   斜距为原始观测值；' + (isZen

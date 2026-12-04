@@ -460,9 +460,9 @@ function createApp(storageMap, opts) {
   app.setObsRows([{ id: '1', angle: '270 00 00', dist: '200', zenith: '60' }]);
 
   const resHeadThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
-  t('支导线斜距：界面表头最后一列是「斜距(m)」且前面列序不动',
+  t('支导线斜距：界面表头最后一列是「斜距(m)」且竖直读数带口径(竖直角)',
     resHeadThs.length === 9 && resHeadThs[resHeadThs.length - 1] === '斜距(m)' &&
-    resHeadThs[2] === '边长（m）' && resHeadThs[3] === '竖直读数',
+    resHeadThs[2] === '边长（m）' && resHeadThs[3] === '竖直读数(竖直角)',
     resHeadThs);
   t('支导线斜距：界面数据行含输入斜距 200.0000 与平距 100.0000',
     app.byId.get('resBody').innerHTML.includes('200.0000') && app.byId.get('resBody').innerHTML.includes('100.0000'));
@@ -503,11 +503,13 @@ function createApp(storageMap, opts) {
   const rowOZ = xlsxOpenZen[5];
   const noteOZ = String(xlsxOpenZen[1][0] || '');
   const distOZ = Number(rowOZ[2]), slopeOZ = Number(rowOZ[8]), zDegOZ = C.parseAngle(rowOZ[3], 'dms').deg;
-  t('buildExportRows(支导线天顶距 xlsx)：标注 sin 口径且可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+  const resHeadZenThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
+  t('支导线天顶距：界面表头与 xlsx 同口径(天顶距)且可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
+    resHeadZenThs[3] === '竖直读数(天顶距)' &&
     hdrOZ[3] === '竖直读数(天顶距)' && hdrOZ[8] === '斜距(m)' &&
     noteOZ.includes('sin') &&
     slopeOZ === 200 && Math.abs(distOZ - slopeOZ * Math.sin(zDegOZ * C.D2R)) < 1e-6,
-    { hdrOZ, noteOZ, rowOZ });
+    { resHeadZenThs, hdrOZ, noteOZ, rowOZ });
 
   /* 3b. 支导线：平距模式 → 不得出现「斜距(m)」 */
   app.byId.get('distType').value = 'horiz';
