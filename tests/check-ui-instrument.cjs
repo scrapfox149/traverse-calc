@@ -460,11 +460,13 @@ function createApp(storageMap, opts) {
   app.setObsRows([{ id: '1', angle: '270 00 00', dist: '200', zenith: '60' }]);
 
   const resHeadThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
-  t('支导线斜距：界面表头最后一列是「斜距(m)」且竖直读数带口径(竖直角)',
-    resHeadThs.length === 9 && resHeadThs[resHeadThs.length - 1] === '斜距(m)' &&
-    resHeadThs[2] === '边长（m）' && resHeadThs[3] === '竖直读数(竖直角)',
+  t('支导线斜距：界面表头 10 列，转折角 β 在方位角 α 左侧，末列「斜距(m)」，竖直读数带口径(竖直角)',
+    resHeadThs.length === 10 && resHeadThs[1] === '转折角 β' && resHeadThs[2] === '方位角 α' &&
+    resHeadThs[3] === '边长（m）' && resHeadThs[4] === '竖直读数(竖直角)' &&
+    resHeadThs[resHeadThs.length - 1] === '斜距(m)',
     resHeadThs);
-  t('支导线斜距：界面数据行含输入斜距 200.0000 与平距 100.0000',
+  t('支导线斜距：界面数据行含输入转折角 270°00′00″、斜距 200.0000 与平距 100.0000',
+    app.byId.get('resBody').innerHTML.includes('270°00′00″') &&
     app.byId.get('resBody').innerHTML.includes('200.0000') && app.byId.get('resBody').innerHTML.includes('100.0000'));
 
   app.byId.get('exportXlsx').click();
@@ -473,24 +475,25 @@ function createApp(storageMap, opts) {
   const rowOS = xlsxOpenSlope[5];
   const noteOS = String(xlsxOpenSlope[1][0] || '');
   const tailOS = xlsxOpenSlope.find(r => r[0] === '改平说明') || [];
-  t('buildExportRows(支导线斜距 xlsx)：最后一列是「斜距(m)」且边长/竖直读数下标不变(2/3)',
-    hdrOS.length === 9 && hdrOS[hdrOS.length - 1] === '斜距(m)' &&
-    hdrOS[2] === '边长(m)' && hdrOS[3] === '竖直读数(竖直角)', hdrOS);
-  t('buildExportRows(支导线斜距 xlsx)：表头第 2 行与表尾附改平口径与算式',
+  t('buildExportRows(支导线斜距 xlsx)：10 列，转折角在方位角左(1/2)，边长/竖直读数(3/4)，末列「斜距(m)」(9)',
+    hdrOS.length === 10 && hdrOS[1] === '转折角' && hdrOS[2] === '方位角' &&
+    hdrOS[3] === '边长(m)' && hdrOS[4] === '竖直读数(竖直角)' && hdrOS[9] === '斜距(m)', hdrOS);
+  t('buildExportRows(支导线斜距 xlsx)：表头第 2 行与表尾附改平口径与算式（第 10 / 5 / 4 列）',
     noteOS.includes('斜距为原始观测值') && noteOS.includes('cos') &&
-    String(tailOS[1] || '').includes('第 9 列') && String(tailOS[1] || '').includes('第 4 列'),
+    String(tailOS[1] || '').includes('第 10 列') && String(tailOS[1] || '').includes('第 5 列') && String(tailOS[1] || '').includes('第 4 列'),
     { noteOS, tailOS });
-  const distOS = Number(rowOS[2]), slopeOS = Number(rowOS[8]), vDegOS = C.parseAngle(rowOS[3], 'dms').deg;
-  t('buildExportRows(支导线斜距 xlsx)：斜距=200、可复算 |边长 - 斜距×cos(竖直角)| < 1e-6',
-    slopeOS === 200 && Math.abs(distOS - slopeOS * Math.cos(vDegOS * C.D2R)) < 1e-6,
-    { distOS, slopeOS, vRaw: rowOS[3] });
+  const distOS = Number(rowOS[3]), slopeOS = Number(rowOS[9]), vDegOS = C.parseAngle(rowOS[4], 'dms').deg;
+  t('buildExportRows(支导线斜距 xlsx)：转折角原值 270°00′00″、斜距=200 且可复算 |边长 - 斜距×cos(竖直角)| < 1e-6',
+    rowOS[1] === '270°00′00″' && slopeOS === 200 && Math.abs(distOS - slopeOS * Math.cos(vDegOS * C.D2R)) < 1e-6,
+    { beta: rowOS[1], distOS, slopeOS, vRaw: rowOS[4] });
 
   app.byId.get('exportCsv').click();
   const csvOpenSlope = app.lastDownload().blob.text().replace(/^\ufeff/, '').split('\r\n');
   const csvOSCols = parseCsvLine(csvOpenSlope[0]);
   const csvOSData = parseCsvLine(csvOpenSlope[2]);
-  t('导出 CSV(支导线斜距)：最后一列是「斜距(m)」且值=200.0000',
-    csvOSCols.length === 9 && csvOSCols[8] === '斜距(m)' && csvOSData[8] === '200.0000',
+  t('导出 CSV(支导线斜距)：10 列，转折角=270°00′00″，最后一列是「斜距(m)」且值=200.0000',
+    csvOSCols.length === 10 && csvOSCols[1] === '转折角' && csvOSData[1] === '270°00′00″' &&
+    csvOSCols[9] === '斜距(m)' && csvOSData[9] === '200.0000',
     { hdr: csvOSCols, row: csvOSData });
 
   /* 3a-2. 支导线：天顶距口径（天顶距 30° → sin 30° = 0.5）可复算 */
@@ -502,27 +505,57 @@ function createApp(storageMap, opts) {
   const hdrOZ = xlsxOpenZen[4];
   const rowOZ = xlsxOpenZen[5];
   const noteOZ = String(xlsxOpenZen[1][0] || '');
-  const distOZ = Number(rowOZ[2]), slopeOZ = Number(rowOZ[8]), zDegOZ = C.parseAngle(rowOZ[3], 'dms').deg;
+  const distOZ = Number(rowOZ[3]), slopeOZ = Number(rowOZ[9]), zDegOZ = C.parseAngle(rowOZ[4], 'dms').deg;
   const resHeadZenThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
   t('支导线天顶距：界面表头与 xlsx 同口径(天顶距)且可复算 |边长 - 斜距×sin(天顶距)| < 1e-6',
-    resHeadZenThs[3] === '竖直读数(天顶距)' &&
-    hdrOZ[3] === '竖直读数(天顶距)' && hdrOZ[8] === '斜距(m)' &&
+    resHeadZenThs[4] === '竖直读数(天顶距)' &&
+    hdrOZ[4] === '竖直读数(天顶距)' && hdrOZ[9] === '斜距(m)' &&
     noteOZ.includes('sin') &&
     slopeOZ === 200 && Math.abs(distOZ - slopeOZ * Math.sin(zDegOZ * C.D2R)) < 1e-6,
     { resHeadZenThs, hdrOZ, noteOZ, rowOZ });
 
-  /* 3b. 支导线：平距模式 → 不得出现「斜距(m)」 */
+  /* 3b. 支导线：平距模式 → 不得出现「斜距(m)」，且 8 列含转折角原值 90°00′00″ */
   app.byId.get('distType').value = 'horiz';
   app.byId.get('distType').dispatchEvent({ type: 'change' });
+  app.setObsRows([{ id: '1', angle: '90', dist: '100', zenith: '' }]);
   app.flushTimers();
   app.byId.get('exportXlsx').click();
   const xlsxOpenHoriz = parseXlsxStoreRows(app.lastDownload().blob.bytes());
-  t('buildExportRows(支导线平距 xlsx)：无「斜距(m)」列（7 列）',
-    !xlsxOpenHoriz[4].includes('斜距(m)') && xlsxOpenHoriz[4].length === 7, xlsxOpenHoriz[4]);
+  t('buildExportRows(支导线平距 xlsx)：8 列无「斜距(m)」，输入 90 转折角显示 90°00′00″',
+    !xlsxOpenHoriz[4].includes('斜距(m)') && xlsxOpenHoriz[4].length === 8 &&
+    xlsxOpenHoriz[4][1] === '转折角' && xlsxOpenHoriz[5][1] === '90°00′00″',
+    { hdr: xlsxOpenHoriz[4], row: xlsxOpenHoriz[5] });
   app.byId.get('exportCsv').click();
   const csvOpenHoriz = app.lastDownload().blob.text().replace(/^\ufeff/, '').split('\r\n');
-  t('导出 CSV(支导线平距)：无「斜距(m)」列', !csvOpenHoriz[0].includes('斜距(m)'), csvOpenHoriz[0]);
-  t('支导线平距：界面表头无「斜距(m)」', !app.byId.get('resHead').innerHTML.includes('斜距(m)'));
+  const csvOpenHorizHdr = parseCsvLine(csvOpenHoriz[0]);
+  const csvOpenHorizRow = parseCsvLine(csvOpenHoriz[2]);
+  t('导出 CSV(支导线平距)：8 列无「斜距(m)」，转折角列=90°00′00″',
+    !csvOpenHoriz[0].includes('斜距(m)') && csvOpenHorizHdr.length === 8 && csvOpenHorizRow[1] === '90°00′00″',
+    { hdr: csvOpenHorizHdr, row: csvOpenHorizRow });
+  t('支导线平距：界面表头 8 列无「斜距(m)」且含转折角 β',
+    !app.byId.get('resHead').innerHTML.includes('斜距(m)') && app.byId.get('resHead').innerHTML.includes('转折角 β'));
+
+  /* 3b-2. 支导线：方位角模式（勾选 azMode）→ 列保留（8 列），转折角显示「—」，依据行与导出说明注明无转折角 */
+  app.byId.get('azMode').checked = true;
+  app.byId.get('azMode').dispatchEvent({ type: 'change' });
+  app.flushTimers();
+  const azResHeadThs = [...app.byId.get('resHead').innerHTML.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
+  const azBodyTds = [...app.byId.get('resBody').innerHTML.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+  app.byId.get('exportXlsx').click();
+  const xlsxAz = parseXlsxStoreRows(app.lastDownload().blob.bytes());
+  app.byId.get('exportCsv').click();
+  const csvAzLines = app.lastDownload().blob.text().replace(/^\ufeff/, '').split('\r\n');
+  const csvAzHdr = parseCsvLine(csvAzLines[0]);
+  const csvAzRow = parseCsvLine(csvAzLines[2]);
+  t('支导线方位角模式：界面/xlsx/CSV 保持 8 列，转折角列显示「—」并注明「方位角模式下无转折角」',
+    azResHeadThs.length === 8 && xlsxAz[4].length === 8 && csvAzHdr.length === 8 &&
+    azBodyTds.length === 16 && azBodyTds[9] === '—' && xlsxAz[5][1] === '—' && csvAzRow[1] === '—' &&
+    app.byId.get('basis').textContent.includes('方位角模式下无转折角') &&
+    String(xlsxAz[1][0] || '').includes('方位角模式下无转折角'),
+    { azResHeadThs, azBodyTds, xlsxRow: xlsxAz[5], csvRow: csvAzRow, basis: app.byId.get('basis').textContent });
+  app.byId.get('azMode').checked = false;
+  app.byId.get('azMode').dispatchEvent({ type: 'change' });
+  app.flushTimers();
 
   /* 3c. 附合导线：斜距模式（末列斜距、末站空边长该格为空不塌列） vs 平距模式 */
   app.byId.get('travType').value = 'connecting';

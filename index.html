@@ -457,6 +457,7 @@
         <thead id="resHead">
           <tr>
             <th style="width:96px">点号</th>
+            <th class="num">转折角 β</th>
             <th class="num">方位角 α</th>
             <th class="num">边长（m）</th>
             <th class="num">X 增量 ΔX（m）</th>
@@ -3368,7 +3369,7 @@ function computeConnectingTraverse(cfg) {
     if (!cfgRows.length) {
       lastRes = null;
       renderResHead();
-      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? (slope ? 13 : 11) : (slope ? 9 : 7)) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
+      el.resBody.innerHTML = '<tr><td colspan="' + (isLoop() ? (slope ? 13 : 11) : (slope ? 10 : 8)) + '" style="color:#8a97a5;text-align:center;padding:14px">填入观测数据后自动计算</td></tr>';
       el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
       if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
       el.sumLen.textContent = '—'; el.sumX.textContent = '—';
@@ -3439,6 +3440,7 @@ function computeConnectingTraverse(cfg) {
        而不是当前下拉——render 有 220ms 防抖，刚切完模式就点导出会新列配旧数据。 */
     lastRes.distType = el.distType.value;
     lastRes.vtype = el.vtype.value;
+    lastRes.angleMode = (el.azMode && el.azMode.checked) ? 'azimuth' : 'turning';
 
     /* 结果表 */
     var h = '';
@@ -3473,8 +3475,10 @@ function computeConnectingTraverse(cfg) {
           + (slope ? '<td class="num">—</td>' : '') + '</tr>';
       }
     } else {
+      var isAz = !!(el.azMode && el.azMode.checked);
       h += '<tr class="startrow">'
         + '<td><b>起算点</b></td>'
+        + '<td class="num">—</td>'
         + '<td class="num">' + (isFinite(C.parseAngle(el.a0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.a0.value, mode).deg) : '—') + '</td>'
         + '<td class="num">—</td>' + (slope ? '<td class="num">—</td>' : '') + '<td class="num">—</td><td class="num">—</td>'
         + '<td class="num">' + fx(num(el.x0.value)) + '</td>'
@@ -3484,12 +3488,13 @@ function computeConnectingTraverse(cfg) {
       for (var k = 0; k < res.rows.length; k++) {
         var o = res.rows[k];
         if (o.pending) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 8 : 6) + '" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 9 : 7) + '" style="color:#8a6200">' + esc(o.msg || '还没填完整') + '</td></tr>';
         } else if (o.bad) {
-          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 8 : 6) + '" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
+          h += '<tr><td>' + esc(o.id) + '</td><td colspan="' + (slope ? 9 : 7) + '" style="color:var(--err)">' + esc(o.msg || '数据有误') + '</td></tr>';
         } else {
           h += '<tr>'
             + '<td>' + esc(o.id) + '</td>'
+            + '<td class="num">' + (isAz ? '—' : C.fmtDMS(o.beta)) + '</td>'
             + '<td class="num">' + C.fmtDMS(o.alpha) + '</td>'
             + '<td class="num">' + fx(o.dist) + '</td>'
             + (slope ? '<td class="num">' + esc(o.vRaw || '—') + '</td>' : '')
@@ -3666,7 +3671,7 @@ function computeConnectingTraverse(cfg) {
     return '竖直读数(' + (vtype === 'zenith' ? '天顶距' : '竖直角') + ')';
   }
 
-  /* 结果表头：支导线 7 列（斜距 9 列，末列斜距） / 闭合附合 11 列（斜距 13 列，末列斜距） */
+  /* 结果表头：支导线 8 列（斜距 10 列，末列斜距） / 闭合附合 11 列（斜距 13 列，末列斜距） */
   function renderResHead() {
     if (!el.resHead) return;
     var slope = el.distType.value === 'slope';
@@ -3690,6 +3695,7 @@ function computeConnectingTraverse(cfg) {
     } else {
       el.resHead.innerHTML = '<tr>'
         + '<th style="width:96px">点号</th>'
+        + '<th class="num">转折角 β</th>'
         + '<th class="num">方位角 α</th>'
         + '<th class="num">边长（m）</th>'
         + (slope ? '<th class="num">' + esc(vLabel) + '</th>' : '')
@@ -3899,7 +3905,7 @@ function computeConnectingTraverse(cfg) {
       overrides: normState.overrides, rows: cfgRows,
       customs: normState.customs
     });
-    el.basis.textContent = out.basis + AZ_PREC_BASIS;
+    el.basis.textContent = out.basis + AZ_PREC_BASIS + ((el.azMode && el.azMode.checked) ? ' · 方位角模式下无转折角' : '');
 
     el.limits.innerHTML = '';
     if (!cfgRows.length) return;
@@ -4509,21 +4515,23 @@ function computeConnectingTraverse(cfg) {
       }
       return lines.join('\r\n');
     }
+    var isAzSnap = (lastRes && lastRes.angleMode) ? lastRes.angleMode === 'azimuth' : !!(el.azMode && el.azMode.checked);
     lines.push((slopeCol
-      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
-      : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
+      ? ['点号', '转折角', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
+      : ['点号', '转折角', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']).join('\t'));
     if (lastRes) {
       lines.push((slopeCol
-        ? ['起算点', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value)), '']
-        : ['起算点', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]).join('\t'));
+        ? ['起算点', '', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value)), '']
+        : ['起算点', '', '', '', '', '', fx(num(el.x0.value)), fx(num(el.y0.value))]).join('\t'));
       lastRes.rows.forEach(function (o) {
         if (o.bad) {
           /* 坏行也要铺够列数，否则 CSV 里这一行少几格，Excel 打开会错位 */
           var badCells = [o.id, '数据有误'];
-          while (badCells.length < (slopeCol ? 9 : 7)) badCells.push('');
+          while (badCells.length < (slopeCol ? 10 : 8)) badCells.push('');
           lines.push(badCells.join('\t')); return;
         }
-        var cells = [o.id, C.fmtDMS(o.alpha), fx(o.dist)];
+        var betaTxt = isAzSnap ? '—' : C.fmtDMS(o.beta);
+        var cells = [o.id, betaTxt, C.fmtDMS(o.alpha), fx(o.dist)];
         if (slopeCol) cells.push(o.vRaw || '');
         cells.push(fx(o.dx), fx(o.dy), fx(o.x), fx(o.y));
         if (slopeCol) cells.push(o.slopeDist == null ? '' : fx(o.slopeDist));
@@ -5482,29 +5490,32 @@ function computeConnectingTraverse(cfg) {
       }
       return out;
     }
+    var isAzSnap = (lastRes && lastRes.angleMode) ? lastRes.angleMode === 'azimuth' : !!(el.azMode && el.azMode.checked);
     out.push(['支导线计算成果表']);
     out.push(['起算点 X=' + fx(num(el.x0.value)) + '   Y=' + fx(num(el.y0.value)) +
               '   后视方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—') +
+              (isAzSnap ? '   方位角模式下无转折角' : '') +
               '   距离=平距' + slopeInfoNote]);
     out.push([(document.getElementById('basis').textContent || '').trim()]);
     out.push([]);
     out.push(slopeCol
-      ? ['点号', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
-      : ['点号', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
+      ? ['点号', '转折角', '方位角', '边长(m)', vLabel, 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)', '斜距(m)']
+      : ['点号', '转折角', '方位角', '边长(m)', 'X增量ΔX(m)', 'Y增量ΔY(m)', 'X坐标(北, m)', 'Y坐标(东, m)']);
     var okCount = 0;
     res.rows.forEach(function (o) {
       if (o.bad || o.pending) return;
       okCount++;
+      var betaTxt = isAzSnap ? '—' : C.fmtDMS(o.beta);
       out.push(slopeCol
-        ? [o.id, C.fmtDMS(o.alpha), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y), o.slopeDist == null ? '' : fx(o.slopeDist)]
-        : [o.id, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
+        ? [o.id, betaTxt, C.fmtDMS(o.alpha), fx(o.dist), o.vRaw || '', fx(o.dx), fx(o.dy), fx(o.x), fx(o.y), o.slopeDist == null ? '' : fx(o.slopeDist)]
+        : [o.id, betaTxt, C.fmtDMS(o.alpha), fx(o.dist), fx(o.dx), fx(o.dy), fx(o.x), fx(o.y)]);
     });
     if (okCount) out.push(slopeCol
-      ? ['合计', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY), '']
-      : ['合计', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
+      ? ['合计', '', '', fx(res.totalDist), '', '', '', fx(res.endX), fx(res.endY), '']
+      : ['合计', '', '', fx(res.totalDist), '', '', fx(res.endX), fx(res.endY)]);
     if (slopeCol) {
       out.push([]);
-      out.push(['改平说明', '末列（第 9 列）「斜距(m)」对应第 4 列「' + vLabel + '」改平得第 3 列「边长(m)」：' +
+      out.push(['改平说明', '末列（第 10 列）「斜距(m)」对应第 5 列「' + vLabel + '」改平得第 4 列「边长(m)」：' +
         (isZen ? '边长 = 斜距 × sin(天顶距)' : '边长 = 斜距 × cos(竖直角)') + '（未计地球曲率与大气折光）']);
     }
     return out;
@@ -5518,11 +5529,11 @@ function computeConnectingTraverse(cfg) {
     var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
-      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 3，闭合/附合下标 6） */
+      /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 4，闭合/附合下标 6） */
       /* 与 CSV 同口径：按"这批结果当时的距离类型"判定，不按当前下拉 */
       var slopeNow = (lastRes && lastRes.distType) ? lastRes.distType === 'slope' : el.distType.value === 'slope';
       var xlsOpts = slopeNow
-        ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 3] }
+        ? { textColIndices: isLoop() ? [0, 1, 6] : [0, 1, 2, 4] }
         : null;
       downloadXlsx(rows2, name, xlsOpts);
       setMsg('ok', '已导出 ' + name);
