@@ -1610,6 +1610,17 @@
 
     out.basis = '依据：' + tpl.name + ' ' + tpl.table + ' ' + level +
       '（方位角闭合差 ' + coef + '√n、全长相对闭合差 1/' + denom + '）';
+    if (cfg.normKey === 'GB50026-2020') {
+      if (level === '三等' || level === '四等' || level === '一级') {
+        out.basis += ' · 本表为近似平差结果；GB 50026-2020 3.3.24 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
+      } else if (level === '二级' || level === '三级') {
+        out.basis += ' · 简化平差：GB 50026-2020 3.3.24 要求成果表方位角和边长采用坐标反算值；本表方位角和边长为推算值，未作坐标反算';
+      }
+    } else if (cfg.normKey === 'CJJT8-2011' && (level === '三等' || level === '四等')) {
+      out.basis += ' · 本表为近似平差结果；CJJ/T 8-2011 4.6.8 要求三、四等网采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
+    } else if (cfg.normKey === 'GBT50308-2017' && level === '三等') {
+      out.basis += ' · 本表为近似平差结果；GB/T 50308-2017 3.3.13 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
+    }
     if (out.changed.length) out.basis += ' · 改规范值 ' + out.changed.length + ' 项：' + out.changed.join('、');
     if (out.invalid.length) out.items.push({ level: 'err', text: out.invalid.join('；') });
 
