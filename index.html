@@ -2854,15 +2854,17 @@ function computeConnectingTraverse(cfg) {
      同时返回 distKind（slope/horiz/unknown）与 vAngleKind（vangle/zenith），
      供界面决定是否自动切「斜距模式」和「天顶距」。 */
   function mapImportRows(rows2d){
-    var headerIdx = -1, angCol = -1, distCol = -1, vCol = -1;
+    var headerIdx = -1, angCol = -1, distCol = -1, vCol = -1, vsCol = -1;
+    var distColName = '';
     var distKind = 'unknown', vAngleKind = 'vangle';
     for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
       var row = rows2d[r] || [];
-      var a = -1, d = -1, v = -1, dName = '', vName = '', slopeC = -1, slopeName = '';
+      var a = -1, d = -1, v = -1, vs = -1, dName = '', vName = '', slopeC = -1, slopeName = '';
       for (var c = 0; c < row.length; c++) {
         var t = String(row[c] == null ? '' : row[c]).trim();
         if (!t) continue;
         if (v < 0 && isVAngleHeader(t)) { v = c; vName = t; continue; }
+        if (vs < 0 && /^vS\s*[（(]?\s*mm/i.test(t)) vs = c;
         if (a < 0 && /角|方位|转角/.test(t)) a = c;
         if (slopeC < 0 && /斜距/.test(t)) { slopeC = c; slopeName = t; }
         if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) { d = c; dName = t; }
@@ -2872,6 +2874,7 @@ function computeConnectingTraverse(cfg) {
       /* 必须「角度列 ≠ 边长列」才算表头：起算说明行会同时命中两个正则，但两列相同 */
       if (a >= 0 && d >= 0 && a !== d) {
         headerIdx = r; angCol = a; distCol = d; vCol = v;
+        vsCol = vs; distColName = dName;
         if (/斜距/.test(dName)) distKind = 'slope';
         else if (/平距|水平距离/.test(dName)) distKind = 'horiz';
         if (v >= 0 && /天顶/.test(vName)) vAngleKind = 'zenith';
@@ -2888,7 +2891,7 @@ function computeConnectingTraverse(cfg) {
       if (!cells.length) continue;
       var firstCell = String(row2[0] == null ? '' : row2[0]).trim();
       /* 合计行与表底汇总区（闭合差 / 平差 / 改平 / 依据 / 起算）都不是观测数据 */
-      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注)/.test(firstCell)) continue;
+      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注|单位权|先验|最弱点|精度|闭合检核|附合检核)/.test(firstCell)) continue;
 
       var ang, dist, vangle = '';
       if (headerIdx >= 0) {
@@ -2896,6 +2899,15 @@ function computeConnectingTraverse(cfg) {
         if (vCol >= 0) vangle = cellText(row2[vCol]);
         if (!ang && !dist) continue;
         if (!/\d/.test(ang)) continue;   /* 角度列必须有数字；dist 允许空（附合终点站连接角） */
+        /* 严密平差成果表回读（平距）：边长(m) 是平差后反算边长，原始观测 = 平差边长 − vS(mm)/1000；
+           斜距列本就是原始观测（且会被优先选为 distCol），不做换算。 */
+        if (vsCol >= 0 && !/斜距/.test(distColName) && dist !== '' && dist !== '—') {
+          var vsRaw = cellText(row2[vsCol]);
+          if (vsRaw !== '' && vsRaw !== '—') {
+            var dNum = Number(String(dist).replace(/,/g, '')), vNum = Number(String(vsRaw).replace(/,/g, ''));
+            if (isFinite(dNum) && isFinite(vNum)) dist = String(Math.round((dNum - vNum / 1000) * 1e9) / 1e9);
+          }
+        }
       } else {
         if (cells.length < 2) { continue; }
         if (cells.length >= 3 && looksLikeAngleText(cells[cells.length - 1]) && /^\d+(\.\d+)?$/.test(cells[cells.length - 2])) {
@@ -2908,7 +2920,7 @@ function computeConnectingTraverse(cfg) {
       }
       out.push({ angle: ang, dist: dist, vangle: vangle });
     }
-    return { rows: out, headerIdx: headerIdx, distKind: distKind, vAngleKind: vAngleKind, vCol: vCol, suspectV: suspectV };
+    return { rows: out, headerIdx: headerIdx, distKind: distKind, vAngleKind: vAngleKind, vCol: vCol, vsCol: vsCol, suspectV: suspectV };
   }
 
   /* 文本（CSV/TSV）→ 二维数组；纯空格分隔返回 null，交给 parseImportText（它能把度分秒拼回去） */
@@ -4348,13 +4360,34 @@ function computeConnectingTraverse(cfg) {
     var dY = Math.abs(lastRes.endY - s.endY);
     var dL = Math.abs(lastRes.totalDist - s.totalDist);
     var tol = 1e-6;   /* 6 位小数，比 1 μm 严 */
-    if (dX > tol || dY > tol || dL > tol) {
-      setMsg('warn',
-        '已载入，但结果与文件里记录的不一致：' +
-        'ΔX 差 ' + (dX * 1000).toFixed(3) + ' mm、' +
-        'ΔY 差 ' + (dY * 1000).toFixed(3) + ' mm、' +
-        '总长差 ' + (dL * 1000).toFixed(3) + ' mm' +
-        '（可能程序有改动，请核对）');
+    /* 环状导线的 endX/endY 恒为固定起终点、totalDist 是未平差观测总长，
+       只看这三项发现不了中间点坐标变化（如近似↔严密）——再逐点核对快照 points。 */
+    var calcPts = (lastRes.rows || []).filter(function (o) { return !o.bad && !o.pending; });
+    var snapPts = Array.isArray(s.points) ? s.points : null;
+    var ptIssues = [];
+    if (snapPts) {
+      if (snapPts.length !== calcPts.length) {
+        ptIssues.push('点数 ' + snapPts.length + ' ≠ 重算 ' + calcPts.length);
+      } else {
+        for (var pi = 0; pi < snapPts.length; pi++) {
+          var sp = snapPts[pi] || {};
+          var cp = calcPts[pi] || {};
+          var ddx = Math.abs(cp.x - sp.x), ddy = Math.abs(cp.y - sp.y);
+          var dd = Math.max(isFinite(ddx) ? ddx : Infinity, isFinite(ddy) ? ddy : Infinity);
+          if (!(dd <= tol)) {
+            var pid = sp.id != null ? sp.id : (cp.id != null ? cp.id : ('#' + (pi + 1)));
+            ptIssues.push(pid + ' ' + (isFinite(dd) ? (dd * 1000).toFixed(3) + ' mm' : '坐标非有限数'));
+          }
+        }
+      }
+    }
+    if (dX > tol || dY > tol || dL > tol || ptIssues.length) {
+      var badParts = [];
+      if (dX > tol) badParts.push('ΔX 差 ' + (dX * 1000).toFixed(3) + ' mm');
+      if (dY > tol) badParts.push('ΔY 差 ' + (dY * 1000).toFixed(3) + ' mm');
+      if (dL > tol) badParts.push('总长差 ' + (dL * 1000).toFixed(3) + ' mm');
+      if (ptIssues.length) badParts.push('点位差：' + ptIssues.slice(0, 3).join('；') + (ptIssues.length > 3 ? ' 等 ' + ptIssues.length + ' 点' : ''));
+      setMsg('warn', '已载入，但结果与文件里记录的不一致：' + badParts.join('、') + '（可能程序有改动或文件被改过，请核对）');
     } else {
       setMsg('ok', '已载入工程，重算结果与文件记录完全一致（' + s.pointCount + ' 点，总长 ' +
         lastRes.totalDist.toFixed(3) + ' m）');
@@ -4414,7 +4447,8 @@ function computeConnectingTraverse(cfg) {
       var pts = [];
       lastRes.rows.forEach(function (o) {
         if (o.bad || o.pending) return;
-        pts.push({ id: o.id, x: o.x, y: o.y, alpha: o.alpha, dist: o.dist });
+        /* 严密平差的成果边长为 distAdj（近似/支导线无该字段，取原 o.dist） */
+        pts.push({ id: o.id, x: o.x, y: o.y, alpha: o.alpha, dist: (o.distAdj != null ? o.distAdj : o.dist) });
       });
       if (pts.length) {
         snap = {
@@ -4732,7 +4766,7 @@ function computeConnectingTraverse(cfg) {
   $('printPage').addEventListener('click', function () { window.print(); });
   $('calcAz').addEventListener('click', calcAz);
 
-  [el.x0, el.y0, el.a0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.mppm, el.m0]
+  [el.x0, el.y0, el.a0, el.endX, el.endY, el.endA0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.mppm, el.m0]
     .forEach(function (node) {
       node.addEventListener('input', function () {
         if (node === el.mb || node === el.ms || node === el.mppm) syncInstByInputs();
@@ -5057,10 +5091,10 @@ function computeConnectingTraverse(cfg) {
     const rowCount = rows.length;
     let maxCols = 1;
     for (let r = 0; r < rowCount; r++) { if (Array.isArray(rows[r]) && rows[r].length > maxCols) maxCols = rows[r].length; }
-    /* 合计行不一定在最后一行：闭合/附合表尾还有「平差方法」等说明行。
-       所以从底部往上扫最多 12 行找「合计」，而不是"第一个非空行不是合计就放弃"。 */
+    /* 合计行不一定在最后一行：闭合/附合表尾还有「平差方法」「精度评定」等说明行。
+       所以从底部一直往上扫到表头为止找「合计」，不设固定行数窗口（防以后再加表尾行就丢掉加粗）。 */
     let totalRowIndex = -1;
-    for (let r = rowCount - 1; r > headerRowIndex && r >= rowCount - 12; r--) {
+    for (let r = rowCount - 1; r > headerRowIndex; r--) {
       const row = Array.isArray(rows[r]) ? rows[r] : [];
       if (String(row[0] === null || row[0] === undefined ? '' : row[0]).trim() === '合计') { totalRowIndex = r; break; }
     }
@@ -5616,7 +5650,17 @@ function computeConnectingTraverse(cfg) {
         if (slopeCol) row.push(o.slopeDist == null ? '' : fx(o.slopeDist));
         out.push(row);
       });
-      var sumRow = ['合计', '', '', '', '', fx(res.totalDist)];
+      /* 严密模式「边长(m)」列是平差后反算边长，合计必须同口径：按表里显示的取位逐格求和（与用户在 Excel 里 SUM 一致），不能用观测总长 totalDist */
+      var sumDistAdj = 0;
+      if (rig) {
+        res.rows.forEach(function (o) {
+          if (o.distAdj != null && isFinite(o.distAdj)) {
+            var shown = Number(String(fx(o.distAdj)).replace(/,/g, ''));
+            sumDistAdj += isFinite(shown) ? shown : o.distAdj;
+          }
+        });
+      }
+      var sumRow = ['合计', '', '', '', '', (rig ? C.fmtFixed(sumDistAdj, show6 ? 6 : 4) : fx(res.totalDist))];
       if (rig) sumRow.push('');
       if (slopeCol) sumRow.push('');
       sumRow.push('', '', '', '', fx(res.endX), fx(res.endY));

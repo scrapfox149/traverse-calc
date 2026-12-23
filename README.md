@@ -26,7 +26,7 @@
 | `数据格式.md` | 导入导出与工程文件格式 | 开发者 |
 | `三规范导线指标对照表.md` | 三本规范同名等级的差异 | 开发者 |
 | `GB50026-*.md` / `CJJT8-*.md` / `GBT50308-*.md`（6 份，平铺在根目录） | 规范原文转录（`.gitignore` 排除） | 依据来源 |
-| `tests/` | 回归测试（**23 个 `check-*.cjs` 脚本** + 1 个真实轴线脚本 `verify-seg.cjs`，后者需自备数据） | 改代码前必跑 |
+| `tests/` | 回归测试（**24 个 `check-*.cjs` 脚本** + 1 个真实轴线脚本 `verify-seg.cjs`，后者需自备数据） | 改代码前必跑 |
 | `archive/` | 历史留档 + 已完成的派活文档 | 别当活文件看 |
 
 **成果备份**：`<本地成果目录>`
@@ -56,7 +56,7 @@
 | **导入 Excel（.xlsx）/ CSV / TXT / TSV** | 完成：表头识别、竖直角/天顶距列自动识别与改平、GBK 回退；平距或未标明口径时不猜 |
 | **导出 Excel（.xlsx）/ CSV / 复制 / 打印** | 完成：斜距模式带「竖直读数(竖直角/天顶距)」列与末列「斜距(m)」（现有列顺序不变），并附改平算式与口径说明；**界面结果表 / 打印 / 导出三处同源**，成果表自证口径；严密平差模式多一列 vS(mm)，表尾带平差方法、σ0、先验定权与最弱点 mP |
 | **工程文件（保存/打开 `.json`）** | 完成：保存全部输入（含规范与我的仪器）与结果快照，回读重算自动比对（容差 `1e-6 m`） |
-| **回归测试** | `tests/check-*.cjs` 共 **23 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 38 项、`check-rigorous.cjs` 39 项、`check-ui-rigorous.cjs` 35 项） |
+| **回归测试** | `tests/check-*.cjs` 共 **24 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 38 项、`check-rigorous.cjs` 39 项、`check-ui-rigorous.cjs` 35 项、`check-ui-rigorous-fixes.cjs` 18 项） |
 
 ## 四、技术架构（改代码前必看）
 
@@ -103,7 +103,7 @@ cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-**23 个 `check-*.cjs` 脚本必须全绿。** 有一项红就说明改坏了（`verify-seg.cjs` 需先准备真实轴线数据，不在此通配里）。
+**24 个 `check-*.cjs` 脚本必须全绿。** 有一项红就说明改坏了（`verify-seg.cjs` 需先准备真实轴线数据，不在此通配里）。
 
 **同步与发布规矩**：
 - 三份 HTML（`支导线计算器.html`、`index.html`、`preview-live.html`）必须逐字节一致
