@@ -4541,17 +4541,24 @@ function computeConnectingTraverse(cfg) {
     save();
   }
 
-  /* 十进制度 → 度分秒【空格分隔】写回输入框（秒保留 0.1″）。
+  /* 十进制度 → 度分秒【空格分隔】写回输入框。
+     secDigits 省略时秒保留 0.1″（普通手填口径）；反算填入算的是坐标反算值，
+     必须保留更多位——旧版只写 0.1″（dec 只写 4 位小数）会把起算方位角舍掉，
+     长导线随边长放大成 0.2–0.9 mm 的横向偏转（小咪 2026-12-24 复核发现）。
      用空格而不是连写：连写 90.4536 看不出"45 是分、36 是秒"，空格一眼就懂。 */
-  function toDmsText(deg) {
+  function toDmsText(deg, secDigits) {
+    var sd = (secDigits === undefined || secDigits === null) ? 1 : secDigits;
+    var scale = Math.pow(10, sd);
     var d = C.norm360(deg);
-    var total = Math.round(d * 36000) / 10;
-    var dd = Math.floor(total / 3600) % 360;
-    var mm = Math.floor((total % 3600) / 60);
-    var ss = Math.round((total - dd * 3600 - mm * 60) * 10) / 10;
+    var total = Math.round(d * 3600 * scale) / scale;
+    if (total >= 1296000) total -= 1296000;   /* 359.999… 秒位进位到 360° 时归 0，别拆成 0°06′ */
+    var dd = Math.floor(total / 3600);
+    var rem = total - dd * 3600;
+    var mm = Math.floor(rem / 60);
+    var ss = Math.round((rem - mm * 60) * scale) / scale;
     if (ss >= 60) { ss -= 60; mm++; }
     if (mm >= 60) { mm -= 60; dd = (dd + 1) % 360; }
-    var ssStr = (ss < 10 ? '0' : '') + (ss % 1 === 0 ? String(ss) : ss.toFixed(1));
+    var ssStr = (ss < 10 ? '0' : '') + ((sd === 1 && ss % 1 === 0) ? String(ss) : ss.toFixed(sd));
     return dd + ' ' + (mm < 10 ? '0' + mm : mm) + ' ' + ssStr;
   }
 
@@ -4564,9 +4571,14 @@ function computeConnectingTraverse(cfg) {
     var dx = bxp - x0, dy = byp - y0;
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) { setMsg('err', '后视点和起始点重合了，反算不出方位角'); return; }
     var a = C.norm360(Math.atan2(dy, dx) * C.R2D);
-    el.a0.value = el.angMode.value === 'dec' ? a.toFixed(4) : toDmsText(a);
+    /* 写回精度：dms 保留 4 位小数秒（0.0001″）、dec 保留 8 位小数（0.00000001°）。
+       这里不是展示取位——是给核心的输入，舍入误差会被整条导线长度放大。 */
+    var shown = el.angMode.value === 'dec' ? a.toFixed(8) : toDmsText(a, 4);
+    if (shown === '360.00000000') shown = '0.00000000';   /* dec 四舍五入到 360° 时归 0，不显示 360° */
+    el.a0.value = shown;
     schedule();
-    setMsg('ok', '反算得到 α = ' + C.fmtDMS(a) + '，已填入');
+    var msgAz = el.angMode.value === 'dec' ? shown + '°' : (function () { var p = shown.split(' '); return p[0] + '°' + p[1] + '′' + p[2] + '″'; })();
+    setMsg('ok', '反算得到 α = ' + msgAz + '，已填入');
   }
 
   function loadDemo() {
