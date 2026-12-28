@@ -430,6 +430,7 @@
       <div class="grp">
         <button class="btn primary" id="addRow" type="button">＋ 添加一行</button>
         <button class="btn" id="loadDemo" type="button">载入算例</button>
+        <button class="btn" id="loadDemoSlope" type="button">载入斜距算例</button>
       </div>
       <div class="grp">
         <button class="btn" id="importBtn" type="button">导入 Excel / CSV / 工程</button>
@@ -660,6 +661,7 @@
         </table>
         </div>
         <p>闭合检核：回到起点 (500000.000, 300000.000)；W<sub>β</sub>=+60.9″、f=5.5 mm（角度平差后坐标闭合差只剩边长残差）。</p>
+        <p><strong>8. 斜距内置算例</strong>（点「载入斜距算例」，三种模式均为合成数据）：支导线（3 边）演示<b>竖直角</b>（第 1 边斜距 200.000 m、竖直角 +60°00′00″ → 平距 100.0000 m，第 2 边斜距 100.000 m、俯角 −30°00′00″ → 平距 86.6025 m、ΔY = +75.0000 m，便于口算核对）；闭合导线（6 点环，末行闭合边含斜距与天顶距）与附合导线（6 站 5 边，末站仅连接角）演示<b>天顶距</b>（含 &lt;90° 仰视与 &gt;90° 俯视）。</p>
       </div>
     </details>
   </section>
@@ -4676,6 +4678,66 @@ function computeConnectingTraverse(cfg) {
     save();
   }
 
+  function loadDemoSlope() {
+    var hasData = rows.some(function (r) {
+      return String(r.angle).trim() || String(r.dist).trim() || String(r.zenith).trim();
+    });
+    if (hasData && !confirm('载入斜距算例会覆盖当前的观测数据，继续？')) return;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (el.azMode && el.azMode.checked) {
+      el.azMode.checked = false;
+      syncAngleMode();
+    }
+    el.angMode.value = 'dms';
+    el.angleType.value = 'left';
+    el.distType.value = 'slope';
+    if (isConnecting()) {
+      /* 附合导线斜距算例（6 站 · 5 边 · 天顶距口径，总平距约 989.77 m，合成数据）：
+         M(30000,40000) → N(30760,40620)，含仰视(<90°)/俯视(>90°)，末站仅连接角不填边长与竖直读数。 */
+      el.vtype.value = 'zenith';
+      el.x0.value = '30000.000'; el.y0.value = '40000.000'; el.a0.value = '240 00 00';
+      el.endX.value = '30760.000'; el.endY.value = '40620.000'; el.endA0.value = '75 00 00';
+      seq = 7;
+      rows = [
+        { id: 'M', angle: '146 33 53.4', dist: '202.020', zenith: '85 00 00' },
+        { id: 'K1', angle: '192 54 26.0', dist: '220.433', zenith: '92 30 00' },
+        { id: 'K2', angle: '177 23 49.9', dist: '200.328', zenith: '86 45 00' },
+        { id: 'K3', angle: '188 07 47.7', dist: '198.533', zenith: '94 15 00' },
+        { id: 'K4', angle: '184 45 48.3', dist: '170.403', zenith: '88 00 00' },
+        { id: 'N', angle: '205 14 10.2', dist: '', zenith: '' }
+      ];
+    } else if (isClosed()) {
+      /* 闭合导线斜距算例（6 点环 · 天顶距口径，总平距约 1327.80 m，合成数据）：
+         S1(10000,20000) 起闭，含仰视(<90°)/俯视(>90°)，末行闭合边 S6→S1 含完整斜距与天顶距。 */
+      el.vtype.value = 'zenith';
+      el.x0.value = '10000.000'; el.y0.value = '20000.000'; el.a0.value = '33 41 24.2';
+      seq = 7;
+      rows = [
+        { id: 'S1', angle: '267 18 21.5', dist: '217.531', zenith: '84 00 00' },
+        { id: 'S2', angle: '228 32 41.9', dist: '222.253', zenith: '87 30 00' },
+        { id: 'S3', angle: '227 14 16.5', dist: '220.593', zenith: '93 20 00' },
+        { id: 'S4', angle: '257 05 34.1', dist: '202.009', zenith: '95 00 00' },
+        { id: 'S5', angle: '236 00 13.4', dist: '232.053', zenith: '88 15 00' },
+        { id: 'S6', angle: '223 48 57.6', dist: '236.113', zenith: '91 40 00' }
+      ];
+    } else {
+      /* 支导线斜距算例（3 边 · 竖直角口径，总平距约 280.56 m，合成数据）：
+         第 1 边斜距 200.000 m、竖直角 +60° → 平距 100.0000 m（一眼可核）；
+         第 2 边斜距 100.000 m、竖直角 -30°（负俯角）→ 平距 86.6025 m、ΔY = +75.0000 m。 */
+      el.vtype.value = 'vangle';
+      el.x0.value = '1000.000'; el.y0.value = '2000.000'; el.a0.value = '90 00 00';
+      seq = 4;
+      rows = [
+        { id: '1', angle: '270 00 00', dist: '200.000', zenith: '60 00 00' },
+        { id: '2', angle: '240 00 00', dist: '100.000', zenith: '-30 00 00' },
+        { id: '3', angle: '165 30 00', dist: '95.000', zenith: '8 30 00' }
+      ];
+    }
+    renderObs();
+    render();
+    save();
+  }
+
   function clearAll() {
     if (!confirm('清空所有输入？')) return;
     el.x0.value = '1000.000'; el.y0.value = '2000.000';
@@ -4796,6 +4858,7 @@ function computeConnectingTraverse(cfg) {
   el.obsBody.addEventListener('click', onRowClick);
   $('addRow').addEventListener('click', addRow);
   $('loadDemo').addEventListener('click', loadDemo);
+  $('loadDemoSlope').addEventListener('click', loadDemoSlope);
   $('clearAll').addEventListener('click', clearAll);
   $('copyRes').addEventListener('click', copyResult);
   $('exportXlsx').addEventListener('click', exportXlsx);
