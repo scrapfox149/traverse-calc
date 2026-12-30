@@ -35,7 +35,7 @@ function parseInitialElements(src) {
       const inner = endIdx >= 0 ? rest.slice(0, endIdx) : '';
       const firstOpt = /<option\b[^>]*\bvalue="([^"]*)"/.exec(inner);
       if (firstOpt) val = firstOpt[1];
-    } else if (tag === 'P' || tag === 'DIV' || tag === 'SPAN' || tag === 'BUTTON') {
+    } else if (tag === 'P' || tag === 'DIV' || tag === 'SPAN' || tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'CODE') {
       const rest = src.slice(m.index + m[0].length);
       const closeTag = '</' + m[1] + '>';
       const endIdx = rest.toLowerCase().indexOf(closeTag.toLowerCase());
@@ -445,6 +445,150 @@ function kmErrMm(r) { return Math.abs(r.C.wrap180(r.parsed.deg - r.exact)) * Mat
   const r = runCalcAz('dms', 0, 0, 100, by);
   t('5.1 dms 秒位 59.99999″ 四舍五入进位到 0 01 00.0000', r.raw === '0 01 00.0000', { raw: r.raw, exact: r.exact });
   t('5.2 进位后 parseAngle 仍合法且与真值差 ≤0.0001″', r.parsed.ok && arcsecErr(r) <= 0.0001, { raw: r.raw, err: arcsecErr(r) });
+}
+
+/* ---------- 6. .azbox 闭合导线防误填文案联动（7 项） ---------- */
+{
+  const app = createApp(new Map());
+  t('6.1 默认支导线模式 .azbox 为后视点语义',
+    app.byId.get('azSummary').textContent === '用后视点坐标反算方位角' &&
+    app.byId.get('bxLabel').textContent === '后视点 X（北）' &&
+    app.byId.get('byLabel').textContent === '后视点 Y（东）' &&
+    app.byId.get('azFormula').textContent.includes('Y后 − Y起'),
+    {
+      s: app.byId.get('azSummary').textContent,
+      x: app.byId.get('bxLabel').textContent,
+      y: app.byId.get('byLabel').textContent,
+      f: app.byId.get('azFormula').textContent
+    });
+
+  setVal(app, 'travType', 'closed');
+  t('6.2 切换闭合导线后 .azbox 立即更新为「第 1 点 / 起始边方位角」语义',
+    app.byId.get('azSummary').textContent === '用第 1 点坐标反算起始边方位角' &&
+    app.byId.get('bxLabel').textContent === '第 1 点 X（北）' &&
+    app.byId.get('byLabel').textContent === '第 1 点 Y（东）' &&
+    app.byId.get('azFormula').textContent === 'α = atan2(Y1 − Y0, X1 − X0)',
+    {
+      s: app.byId.get('azSummary').textContent,
+      x: app.byId.get('bxLabel').textContent,
+      y: app.byId.get('byLabel').textContent,
+      f: app.byId.get('azFormula').textContent
+    });
+
+  setVal(app, 'travType', 'connecting');
+  t('6.3 切换附合导线后 .azbox 切回后视点语义（不残留「第 1 点」）',
+    app.byId.get('azSummary').textContent === '用后视点坐标反算方位角' &&
+    app.byId.get('bxLabel').textContent === '后视点 X（北）' &&
+    app.byId.get('byLabel').textContent === '后视点 Y（东）' &&
+    app.byId.get('azFormula').textContent.includes('Y后 − Y起'));
+
+  const coldStore = new Map([['traverse-calc-v1', JSON.stringify({
+    travType: 'closed', x0: '1000', y0: '2000', a0: '0 00 00',
+    rows: [{ id: 'P1', angle: '270 00 00', dist: '100', zenith: '' }]
+  })]]);
+  const appCold = createApp(coldStore);
+  t('6.4 localStorage 存闭合导线冷启动：初始化 .azbox 即为「第 1 点」语义',
+    appCold.byId.get('azSummary').textContent === '用第 1 点坐标反算起始边方位角' &&
+    appCold.byId.get('bxLabel').textContent === '第 1 点 X（北）' &&
+    appCold.byId.get('azFormula').textContent === 'α = atan2(Y1 − Y0, X1 − X0)');
+
+  /* 6.5 缺坐标报错文案 */
+  setVal(app, 'travType', 'closed');
+  setVal(app, 'bx', ''); setVal(app, 'by', '');
+  app.byId.get('calcAz').click();
+  const errClosedMiss = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'open');
+  app.byId.get('calcAz').click();
+  const errOpenMiss = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'connecting');
+  app.byId.get('calcAz').click();
+  const errConnMiss = app.byId.get('msg').textContent;
+  t('6.5 缺坐标报错文案按导线类型区分（闭合=第 1 点；支/附=后视点）',
+    errClosedMiss === '第 1 点坐标要填两个数字' &&
+    errOpenMiss === '后视点坐标要填两个数字' &&
+    errConnMiss === '后视点坐标要填两个数字',
+    { errClosedMiss, errOpenMiss, errConnMiss });
+
+  /* 6.6 重合报错文案 */
+  setVal(app, 'x0', '1000'); setVal(app, 'y0', '2000');
+  setVal(app, 'bx', '1000'); setVal(app, 'by', '2000');
+  setVal(app, 'travType', 'closed');
+  app.byId.get('calcAz').click();
+  const errClosedSame = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'open');
+  app.byId.get('calcAz').click();
+  const errOpenSame = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'connecting');
+  app.byId.get('calcAz').click();
+  const errConnSame = app.byId.get('msg').textContent;
+  t('6.6 重合报错文案按导线类型区分（闭合=第 1 点；支/附=后视点）',
+    errClosedSame === '第 1 点和起点重合了，反算不出方位角' &&
+    errOpenSame === '后视点和起始点重合了，反算不出方位角' &&
+    errConnSame === '后视点和起始点重合了，反算不出方位角',
+    { errClosedSame, errOpenSame, errConnSame });
+
+  /* 6.7 成功提示文案 */
+  setVal(app, 'bx', '1100'); setVal(app, 'by', '2000');
+  setVal(app, 'travType', 'closed');
+  app.byId.get('calcAz').click();
+  const okClosed = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'open');
+  app.byId.get('calcAz').click();
+  const okOpen = app.byId.get('msg').textContent;
+  setVal(app, 'travType', 'connecting');
+  app.byId.get('calcAz').click();
+  const okConn = app.byId.get('msg').textContent;
+  t('6.7 成功提示文案按导线类型区分（闭合=起始边方位角；支/附=后视 α）',
+    okClosed.includes('反算得到起始边方位角 α = 0°00′00.0000″，已填入') &&
+    okOpen === '反算得到 α = 0°00′00.0000″，已填入' &&
+    okConn === '反算得到 α = 0°00′00.0000″，已填入',
+    { okClosed, okOpen, okConn });
+}
+
+/* ---------- 7. calcAz 写回后同步渲染与防抖竞态清理（3 项） ---------- */
+{
+  /* 7.1 支导线点击 #calcAz 不调用 flushTimers 也能立刻看到新结果与 localStorage */
+  const app = createApp(new Map());
+  app.setObsRows([{ id: '1', angle: '0 00 00', dist: '100', zenith: '' }]);
+  setVal(app, 'x0', '1000'); setVal(app, 'y0', '2000');
+  setVal(app, 'bx', '1000'); setVal(app, 'by', '2100'); // 正东 90°
+  app.byId.get('calcAz').click(); // 不 flushTimers
+  const savedAfter = JSON.parse(app.store.get('traverse-calc-v1') || '{}');
+  t('7.1 支导线点击 #calcAz（不 flushTimers）：#sumX/#sumY/#resBody 与 localStorage 立即更新',
+    app.byId.get('sumX').textContent === '1000.0000' &&
+    app.byId.get('sumY').textContent === '2100.0000' &&
+    app.byId.get('resBody').innerHTML.includes('2100.0000') &&
+    savedAfter.a0 === '90 00 00.0000',
+    { sumX: app.byId.get('sumX').textContent, sumY: app.byId.get('sumY').textContent, a0: savedAfter.a0 });
+
+  /* 7.2 闭合导线点击 #calcAz 不 flushTimers 也能立即重算 */
+  const appC = createApp(new Map());
+  setVal(appC, 'travType', 'closed');
+  appC.byId.get('loadDemo').click();
+  appC.flushTimers();
+  const bodyBefore = appC.byId.get('resBody').innerHTML;
+  setVal(appC, 'bx', '500300'); setVal(appC, 'by', '299800');
+  appC.byId.get('calcAz').click(); // 不 flushTimers
+  const bodyAfter = appC.byId.get('resBody').innerHTML;
+  t('7.2 闭合导线点击 #calcAz（不 flushTimers）：#resBody 当场按新起始边方位角重算',
+    bodyAfter !== bodyBefore &&
+    bodyAfter.includes('326°18′35.8″') &&
+    appC.byId.get('a0').value === '326 18 35.7569' &&
+    appC.byId.get('msg').textContent.includes('反算得到起始边方位角'),
+    { a0: appC.byId.get('a0').value, msg: appC.byId.get('msg').textContent });
+
+  /* 7.3 先输入产生挂起 timer，再立即点击 #calcAz，随后 flushTimers 不覆盖 #msg */
+  const appT = createApp(new Map());
+  appT.setObsRows([{ id: '1', angle: '0 00 00', dist: '100', zenith: '' }]);
+  setVal(appT, 'x0', '0'); setVal(appT, 'y0', '0');
+  setVal(appT, 'bx', '100'); setVal(appT, 'by', '0'); // 挂起 timer
+  appT.byId.get('calcAz').click();
+  const msgNow = appT.byId.get('msg').textContent;
+  appT.flushTimers();
+  const msgAfterFlush = appT.byId.get('msg').textContent;
+  t('7.3 挂起防抖 timer 被 #calcAz 清理：flushTimers 后 #msg 不被旧渲染覆盖',
+    msgNow === '反算得到 α = 0°00′00.0000″，已填入' && msgAfterFlush === msgNow,
+    { msgNow, msgAfterFlush });
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

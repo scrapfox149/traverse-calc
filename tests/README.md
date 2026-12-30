@@ -29,7 +29,7 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-demo.cjs` | 20 项 | 界面「载入算例」三套加长算例（9 边支导线 / 10 点闭合环 / 10 站附合导线）回归 |
 | `check-edge.cjs` | 19 项 | 边界与精度：跨 0/360、大坐标与 1e8 级坐标平移精度、n=2 附合、竖直角边界、零误差无 -0、0°/360° 掉头角 |
 | `check-review.cjs` | 11 项 | v1.2.1 终审复审修复锁定（外角环 `theoryBeta`、附合限差、`Math.floor` 相对闭合差、附合 warnings、支导线天顶距与角度范围、末尾空行、内部负号等） |
-| `check-import.cjs` | 26 项 | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、导出表末列斜距回读、无表头兜底、疑似竖直角防护、端到端改平 |
+| `check-import.cjs` | 28 项 | 导入解析：表头认竖直角/天顶距列、列序、合计行、末站空边长、导出表末列斜距回读、原始 ΔX/ΔY 列抗干扰识别与普通平距表修约噪声不漂移、无表头兜底、疑似竖直角防护、端到端改平 |
 | `check-export-vangle.cjs` | 14 项 | 支导线导出数据：斜距结果行保留原始斜距（`slopeDist`）与原始竖直读数（竖直角/天顶距不被换算）及 cos/sin 可复算、平距模式为空、多行不串行、坏行不崩 |
 | `check-export-loop-vangle.cjs` | 21 项 | 闭合/附合导出数据：斜距结果行保留原始斜距与竖直读数（含天顶距原值）及 cos/sin 可复算、附合末站无边置空、平距模式为空、多行不串行 |
 | `check-instrument.cjs` | 37 项 | 常用仪器 10 款内置预设锁定 + 测距比例误差（`mS = a + b·D`）误差传算（原 27 项）+ 「我的仪器」校验与清洗（10 项） |
@@ -38,8 +38,8 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-ui-rigorous.cjs` | 35 项 | **严密平差接界面**（小咪供稿）：控件显隐联动、跨模型独立 3×3 条件平差 Oracle 真值对撞（Z 形附合 / 四点矩形闭合平距+斜距）、σ0/点位中误差/误差椭圆行、近似模式零回归、先验 mβ/a/b 真参与定权与非法输入报错、xlsx/CSV/复制 TSV 同源、localStorage/工程文件持久化与旧存档回落 approx |
 | `check-ui-rigorous-fixes.cjs` | 18 项 | **审阅四项边界修复回归**（鱼补）：严密成果表回读（xlsx 表尾 4 行不再误吸、平距 边长−vS/1000 还原原始观测、斜距仍读原始斜距、合计=显示边长列之和 999.9977）、附合 #endX/#endY/#endA0 改后立即重算并落 localStorage、工程快照逐点比对 x/y（篡改 P4.x 1.234m 报「点位差 P4 1234.000 mm」；近似↔严密互换抓出；各模式一致工程仍「完全一致」）、严密快照 dist 存 distAdj |
 | `check-dom.cjs` | 静态检查 | `$()` 引用的 id 均存在、无重复 id、两段 `<script>` 语法检查、关键函数存在、UI 调 core 未重复传 `vangleType` |
-| `check-ui-calcaz.cjs` | 21 项 | **反算并填入写回精度**（2026-12-25，小咪复核发现）：`calcAz` 写回 `#a0` 以前 dms 只留 0.1″ / dec 只留 4 位小数，长导线放大成 0.2–0.9 mm 横向偏转；现校验 dms 4 位小数秒 / dec 8 位小数的回读误差（≤0.0001″ / ≤1e-8°）、1 km 放大 ≤0.001 mm、0°/90°/180°/270°、359.999…° 进位归 0 不拆成 0°06′、秒位 59.99999″ 进位 |
-| `check-backcalc.cjs` | 31 项 | **反算列（GB 50026-2020 二、三级简化平差）**（2026-12-25）：核心 backCalc 另存 alphaBack/distBack、独立 atan2/hypot 核对、原 alpha/dist 不改、不误伤严密/其它等级/规范；`checkClosedLimits` 依据行（已反算 vs 旧警示）；界面结果表显示反算值、xlsx 合计=显示反算边长之和、平差方法行注明、闭合/附合与等级切换 |
+| `check-ui-calcaz.cjs` | 31 项 | **反算并填入写回精度、文案防误填与同步渲染**：`calcAz` 写回 `#a0` 校验 dms 4 位小数秒 / dec 8 位小数回读误差、1 km 放大 ≤0.001 mm、0°/90°/180°/270°、359.999…° 进位归 0、秒位进位（21 项）；闭合导线 `.azbox` 文案（第 1 点 / 起始边方位角）与支/附合后视语义联动及报错/成功提示区分（7 项）；点击后同步渲染与挂起防抖 timer 清理（3 项） |
+| `check-backcalc.cjs` | 43 项 | **反算列（GB 50026-2020 二、三级简化平差）**：核心 `backCalc` 另存 `alphaBack/distBack`、独立 atan2/hypot 核对、原 `alpha/dist` 不改、依据行开关、界面表与 xlsx 合计（31 项）；**平距反算成果表 CSV/XLSX 回读还原观测平距**（`hypot(ΔX,ΔY)`，含 `show6`、0.1 mm 元信息、附合末站留空、普通表/支导线/严密/斜距/无增量列零回归，12 项） |
 | `check-demo-slope.cjs` | 34 项 | **算例入口按当前距离模式**（唯一 `#loadDemo`「载入算例」按 `#distType` 切换平距/斜距，无独立 `#loadDemoSlope`）：支导线 3 边竖直角（含 200 m / +60° → 100 m 与 -30° 俯角）+ 闭合 6 点环天顶距 + 附合 6 站 5 边天顶距三套合成算例 UI 载入、独立三角函数平距/闭合差/坐标真值核对、导出同源、3×2 套平距/斜距切换零回归、防抖 timer 清理、平距/斜距取消确认与异常模式兜底 |
 | `check-cjjt8-support.cjs` | 36 项 | **CJJ/T 8-2011 图根支导线实盘校核**（`6.3.6 + 表 6.3.5`）：模板结构/basis/note、1:500/1:1000/1:2000 三比例尺边数上限 4、总长上限 450/900/1500（1/2）与最大边长上限 160/300/500 的 ok/超限两侧、`lenRatio` 动态文案（CJJ 1/2 vs GB/T 50308 1/3）、旧规范零回归、`overrides.maxSide` 覆盖与 `customs` 并存、UI 联动与斜距改平无浮点尾巴 |
 | `check-print-result.cjs` | 24 项 | **只打印成果表 / 存 PDF**：`#resultCard` / `#printHead` / `#printTitle` 静态唯一、`#printPage` 文案与 PDF 提示、`@media print` 默认隔离（含 `Ctrl+P` 生效、A4 横向、表头重复、隐藏输入卡与 `#errBox` 空框/内部输入框）、标题/严密 `#errBox` 在点击打印与 `beforeprint`/`afterprint` 时自动切换与恢复 |

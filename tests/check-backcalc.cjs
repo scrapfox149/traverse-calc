@@ -504,5 +504,188 @@ function buildUI(kind, norm, level, adj) {
   t('6.2 CJJ/T 8 二级近似：不显示反算值、仍为旧推算 α', rowsC.every((r, i) => r.cells[3] === C.fmtDMS(base.rows[i].alpha)), rowsC.map(r => r.cells[3]));
 }
 
+/* ---------- 7. 反算列平距成果表回读还原原始观测（CSV / XLSX / 回归保护，12 项） ---------- */
+{
+  function makeStubFile(name, type, bufOrText) {
+    return typeof bufOrText === 'string'
+      ? { name, type, _content: bufOrText, _buffer: Buffer.from(bufOrText, 'utf8') }
+      : { name, type, _buffer: bufOrText };
+  }
+  function importCsvToClean(csvText, travType, normKey, level, adjMethod) {
+    const clean = createApp(new Map());
+    setSelect(clean, 'travType', travType);
+    setSelect(clean, 'normSel', normKey);
+    setSelect(clean, 'lvlSel', level);
+    setSelect(clean, 'adjMethod', adjMethod);
+    const C2 = clean.ctx.TraverseCore;
+    const rows2d = C2.splitImportText(csvText.replace(/^\ufeff/, ''));
+    const mapped = C2.mapImportRows(rows2d);
+    return { clean, mapped };
+  }
+  function fillCoords(dst, src) {
+    for (const id of ['x0', 'y0', 'a0', 'endX', 'endY', 'endA0']) {
+      if (src.byId.get(id)) setSelect(dst, id, src.byId.get(id).value);
+    }
+  }
+  function extractTableDist(app) {
+    return parseTableRows(app.byId.get('resBody').innerHTML)
+      .filter(r => r.cells.length >= 10 && r.cells[0] !== '闭合检核' && r.cells[0] !== '附合检核')
+      .map(r => ({ alpha: r.cells[3], dist: r.cells[4], x: r.cells[9], y: r.cells[10] }));
+  }
+
+  /* 7.1 闭合 GB50026 二级近似平距 CSV 回读还原观测平距 */
+  const appClosed = buildUI('closed', 'GB50026-2020', '二级', 'approx');
+  const closedOrigDists = closedCfg(true).rows.map(r => r.dist);
+  const closedExp = C.computeClosedTraverse(closedCfg(true));
+  const closedBackDists = closedExp.rows.map(o => C.fmtFixed(o.distBack, 4));
+  appClosed.byId.get('exportCsv').click();
+  const closedCsv = appClosed.lastDownload().blob.text();
+  const { clean: cClean, mapped: cMapped } = importCsvToClean(closedCsv, 'closed', 'GB50026-2020', '二级', 'approx');
+  t('7.1 闭合 GB50026 二级 CSV 回读：还原为原始观测平距（不再等于 distBack）',
+    cMapped.rows.length === 4 &&
+    cMapped.rows.every((r, i) => Math.abs(Number(r.dist) - closedOrigDists[i]) <= 2e-4) &&
+    cMapped.rows.some((r, i) => Math.abs(Number(r.dist) - Number(closedBackDists[i])) > 1e-3),
+    { got: cMapped.rows.map(r => r.dist), orig: closedOrigDists, back: closedBackDists });
+
+  /* 7.2 端到端重算闭合 CSV 一致 */
+  fillCoords(cClean, appClosed);
+  cClean.setObsRows(cMapped.rows.map((r, i) => ({ id: 'P' + i, angle: r.angle, dist: r.dist, zenith: '' })));
+  flushAll(cClean);
+  const cT1 = extractTableDist(appClosed), cT2 = extractTableDist(cClean);
+  t('7.2 闭合 GB50026 二级 CSV 回读重算：坐标、反算方位角/边长与总长一致（≤2e-4 m）',
+    cT1.length === cT2.length &&
+    cT1.every((row, i) =>
+      Math.abs(Number(row.x) - Number(cT2[i].x)) <= 2e-4 &&
+      Math.abs(Number(row.y) - Number(cT2[i].y)) <= 2e-4 &&
+      Math.abs(Number(row.dist) - Number(cT2[i].dist)) <= 2e-4 &&
+      row.alpha === cT2[i].alpha) &&
+    Math.abs(parseFloat(appClosed.byId.get('sumLen').textContent) - parseFloat(cClean.byId.get('sumLen').textContent)) <= 5e-4,
+    { before: cT1, after: cT2 });
+
+  /* 7.3 闭合 GB50026 二级 XLSX 回读并重算一致（且数字去尾零不降精度） */
+  appClosed.byId.get('exportXlsx').click();
+  const cXRows = parseXlsxStoreRows(appClosed.lastDownload().blob.bytes());
+  const cXMapped = C.mapImportRows(cXRows);
+  const cCleanX = createApp(new Map());
+  setSelect(cCleanX, 'travType', 'closed'); setSelect(cCleanX, 'normSel', 'GB50026-2020'); setSelect(cCleanX, 'lvlSel', '二级'); setSelect(cCleanX, 'adjMethod', 'approx');
+  fillCoords(cCleanX, appClosed);
+  cCleanX.setObsRows(cXMapped.rows.map((r, i) => ({ id: 'P' + i, angle: r.angle, dist: r.dist, zenith: '' })));
+  flushAll(cCleanX);
+  const cTX = extractTableDist(cCleanX);
+  t('7.3 闭合 GB50026 二级 XLSX 回读与重算一致（含数字去尾零不丢小数位）',
+    cXMapped.rows.length === 4 &&
+    cXMapped.rows.every((r, i) => Math.abs(Number(r.dist) - closedOrigDists[i]) <= 2e-4) &&
+    cT1.every((row, i) => Math.abs(Number(row.x) - Number(cTX[i].x)) <= 2e-4 && Math.abs(Number(row.dist) - Number(cTX[i].dist)) <= 2e-4),
+    { mapped: cXMapped.rows.map(r => r.dist), orig: closedOrigDists });
+
+  /* 7.4 附合 GB50026 三级近似平距 CSV 回读与重算（末站无边长不丢） */
+  const appConn = buildUI('connecting', 'GB50026-2020', '三级', 'approx');
+  const connOrigDists = connCfg(true).rows.slice(0, 3).map(r => r.dist);
+  appConn.byId.get('exportCsv').click();
+  const connCsv = appConn.lastDownload().blob.text();
+  const { clean: kClean, mapped: kMapped } = importCsvToClean(connCsv, 'connecting', 'GB50026-2020', '三级', 'approx');
+  fillCoords(kClean, appConn);
+  kClean.setObsRows(kMapped.rows.map((r, i) => ({ id: 'K' + i, angle: r.angle, dist: r.dist, zenith: '' })));
+  flushAll(kClean);
+  const kT1 = extractTableDist(appConn), kT2 = extractTableDist(kClean);
+  t('7.4 附合 GB50026 三级 CSV 回读：前 3 边还原观测、末站留空并重算一致',
+    kMapped.rows.length === 4 &&
+    kMapped.rows.slice(0, 3).every((r, i) => Math.abs(Number(r.dist) - connOrigDists[i]) <= 2e-4) &&
+    kMapped.rows[3].dist === '' &&
+    kT1.slice(0, 3).every((row, i) => Math.abs(Number(row.x) - Number(kT2[i].x)) <= 2e-4 && Math.abs(Number(row.dist) - Number(kT2[i].dist)) <= 2e-4),
+    { mapped: kMapped.rows.map(r => r.dist), orig: connOrigDists });
+
+  /* 7.5 附合 GB50026 三级 XLSX 回读与重算一致 */
+  appConn.byId.get('exportXlsx').click();
+  const kXMapped = C.mapImportRows(parseXlsxStoreRows(appConn.lastDownload().blob.bytes()));
+  const kCleanX = createApp(new Map());
+  setSelect(kCleanX, 'travType', 'connecting'); setSelect(kCleanX, 'normSel', 'GB50026-2020'); setSelect(kCleanX, 'lvlSel', '三级'); setSelect(kCleanX, 'adjMethod', 'approx');
+  fillCoords(kCleanX, appConn);
+  kCleanX.setObsRows(kXMapped.rows.map((r, i) => ({ id: 'K' + i, angle: r.angle, dist: r.dist, zenith: '' })));
+  flushAll(kCleanX);
+  const kTX = extractTableDist(kCleanX);
+  t('7.5 附合 GB50026 三级 XLSX 回读：前 3 边还原、末站留空并重算一致',
+    kXMapped.rows.length === 4 &&
+    kXMapped.rows.slice(0, 3).every((r, i) => Math.abs(Number(r.dist) - connOrigDists[i]) <= 2e-4) &&
+    kXMapped.rows[3].dist === '' &&
+    kT1.slice(0, 3).every((row, i) => Math.abs(Number(row.x) - Number(kTX[i].x)) <= 2e-4),
+    { mapped: kXMapped.rows.map(r => r.dist) });
+
+  /* 7.6 勾选 #show6 下 6 位小数 CSV 回读自适应精度（≤2e-6 m） */
+  const appC6 = buildUI('closed', 'GB50026-2020', '二级', 'approx');
+  const s6 = appC6.byId.get('show6');
+  s6.checked = true; s6.dispatchEvent({ type: 'change', target: s6 });
+  flushAll(appC6);
+  appC6.byId.get('exportCsv').click();
+  const c6Mapped = C.mapImportRows(C.splitImportText(appC6.lastDownload().blob.text().replace(/^\ufeff/, '')));
+  t('7.6 show6（6 位小数）闭合反算 CSV 回读：精度 ≤2e-6 m',
+    c6Mapped.rows.length === 4 &&
+    c6Mapped.rows.every((r, i) => Math.abs(Number(r.dist) - closedOrigDists[i]) <= 2e-6),
+    { got: c6Mapped.rows.map(r => r.dist), orig: closedOrigDists });
+
+  /* 7.7 微小闭合差（仅差 0.1 mm）凭借「坐标反算值」元信息仍可还原 */
+  const tinyBack = C.mapImportRows([
+    ['闭合导线计算成果表'],
+    ['依据：GB 50026-2020 二级 · 本表方位角和边长为平差后坐标反算值'],
+    ['点号', '转折角', 'vβ(″)', '平差角', '方位角', '边长(m)', 'X增量ΔX(m)', 'ΔX改正(m)', 'Y增量ΔY(m)', 'ΔY改正(m)', 'X坐标(北, m)', 'Y坐标(东, m)'],
+    ['P0', '270 00 00', '0.0', '270 00 00', '0°00′00″', '100.0001', '100.0000', '0.0001', '0.0000', '0.0000', '1000.0000', '2000.0000']
+  ]);
+  t('7.7 微小 0.1 mm 反算差（带「坐标反算值」说明行）仍精确还原 100.0000',
+    tinyBack.rows.length === 1 && tinyBack.rows[0].dist === '100.0000', tinyBack.rows);
+
+  /* 7.8 回归：普通近似平距表（GB50026 四等 / CJJT8 二级）回读原字不动 */
+  const appNorm4 = buildUI('closed', 'GB50026-2020', '四等', 'approx');
+  appNorm4.byId.get('exportCsv').click();
+  const n4Mapped = C.mapImportRows(C.splitImportText(appNorm4.lastDownload().blob.text().replace(/^\ufeff/, '')));
+  const appCjj2 = buildUI('closed', 'CJJT8-2011', '二级', 'approx');
+  appCjj2.byId.get('exportXlsx').click();
+  const cjMapped = C.mapImportRows(parseXlsxStoreRows(appCjj2.lastDownload().blob.bytes()));
+  t('7.8 回归：普通近似表（GB50026 四等 CSV / CJJT8 二级 XLSX）回读保持观测值不动',
+    n4Mapped.rows.every((r, i) => r.dist === C.fmtFixed(closedOrigDists[i], 4)) &&
+    cjMapped.rows.every((r, i) => Math.abs(Number(r.dist) - closedOrigDists[i]) < 1e-9),
+    { n4: n4Mapped.rows.map(r => r.dist), cj: cjMapped.rows.map(r => r.dist) });
+
+  /* 7.9 回归：支导线平距导出表回读原字不动 */
+  const appOpen = createApp(new Map());
+  appOpen.byId.get('loadDemo').click();
+  flushAll(appOpen);
+  appOpen.byId.get('exportCsv').click();
+  const openMapped = C.mapImportRows(C.splitImportText(appOpen.lastDownload().blob.text().replace(/^\ufeff/, '')));
+  t('7.9 回归：支导线平距导出 CSV 回读保持原边长不动',
+    openMapped.rows.length === 9 && openMapped.rows[0].dist === '228.0390' && openMapped.rows[8].dist === '382.1030',
+    openMapped.rows.slice(0, 2));
+
+  /* 7.10 回归：严密平差平距表（有 vS）仍走 边长 - vS/1000 */
+  const appRig = buildUI('closed', 'GB50026-2020', '二级', 'rigorous');
+  appRig.byId.get('exportCsv').click();
+  const rigMapped = C.mapImportRows(C.splitImportText(appRig.lastDownload().blob.text().replace(/^\ufeff/, '')));
+  t('7.10 回归：严密平差平距 CSV（带 vS）仍走 边长−vS/1000',
+    rigMapped.vsCol >= 0 && rigMapped.rows.every((r, i) => Math.abs(Number(r.dist) - closedOrigDists[i]) <= 2e-4),
+    { vsCol: rigMapped.vsCol, got: rigMapped.rows.map(r => r.dist) });
+
+  /* 7.11 回归：GB50026 二级近似 + 斜距模式导出回读仍优先读原始斜距 */
+  const appSl = createApp(new Map());
+  setSelect(appSl, 'travType', 'closed');
+  setSelect(appSl, 'normSel', 'GB50026-2020');
+  setSelect(appSl, 'lvlSel', '二级');
+  setSelect(appSl, 'adjMethod', 'approx');
+  setSelect(appSl, 'distType', 'slope');
+  appSl.byId.get('loadDemo').click();
+  flushAll(appSl);
+  appSl.byId.get('exportXlsx').click();
+  const slMapped = C.mapImportRows(parseXlsxStoreRows(appSl.lastDownload().blob.bytes()));
+  t('7.11 回归：GB50026 二级近似 + 斜距 XLSX 回读仍优先取末列原始斜距(m)',
+    slMapped.distKind === 'slope' && slMapped.rows.length === 6 &&
+    slMapped.rows[0].dist === '217.5310' && slMapped.rows[5].dist === '236.1130',
+    { distKind: slMapped.distKind, r0: slMapped.rows[0], r5: slMapped.rows[5] });
+
+  /* 7.12 回归：无 ΔX/ΔY 列的普通三列 CSV 导入不受影响 */
+  const plainCsv = '点号,角度,边长\n1,210 58 24.9,63.5\n2,180 30 15,50.0';
+  const plainMapped = C.mapImportRows(C.splitImportText(plainCsv));
+  t('7.12 回归：无增量列的普通 CSV 导入正常',
+    plainMapped.rows.length === 2 && plainMapped.rows[0].dist === '63.5' && plainMapped.rows[1].dist === '50.0',
+    plainMapped.rows);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

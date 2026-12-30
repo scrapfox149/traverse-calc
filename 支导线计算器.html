@@ -394,20 +394,20 @@
     </div>
 
     <details class="azbox">
-      <summary>用后视点坐标反算方位角</summary>
+      <summary id="azSummary">用后视点坐标反算方位角</summary>
       <div class="body">
         <div class="grid3">
-          <label class="fld"><span>后视点 X（北）</span>
+          <label class="fld"><span id="bxLabel">后视点 X（北）</span>
             <input id="bx" inputmode="decimal" autocomplete="off" placeholder="m">
           </label>
-          <label class="fld"><span>后视点 Y（东）</span>
+          <label class="fld"><span id="byLabel">后视点 Y（东）</span>
             <input id="by" inputmode="decimal" autocomplete="off" placeholder="m">
           </label>
           <label class="fld"><span>&nbsp;</span>
             <button class="btn primary" id="calcAz" type="button">反算并填入</button>
           </label>
         </div>
-        <p style="margin:8px 0 0;color:#657585">公式：<code>α = atan2(Y后 − Y起, X后 − X起)</code>，结果归化到 0~360°。</p>
+        <p style="margin:8px 0 0;color:#657585">公式：<code id="azFormula">α = atan2(Y后 − Y起, X后 − X起)</code>，结果归化到 0~360°。</p>
       </div>
     </details>
   </section>
@@ -2944,17 +2944,19 @@ function computeConnectingTraverse(cfg) {
      同时返回 distKind（slope/horiz/unknown）与 vAngleKind（vangle/zenith），
      供界面决定是否自动切「斜距模式」和「天顶距」。 */
   function mapImportRows(rows2d){
-    var headerIdx = -1, angCol = -1, distCol = -1, vCol = -1, vsCol = -1;
+    var headerIdx = -1, angCol = -1, distCol = -1, vCol = -1, vsCol = -1, dxCol = -1, dyCol = -1;
     var distColName = '';
     var distKind = 'unknown', vAngleKind = 'vangle';
     for (var r = 0; r < Math.min(rows2d.length, 10); r++) {
       var row = rows2d[r] || [];
-      var a = -1, d = -1, v = -1, vs = -1, dName = '', vName = '', slopeC = -1, slopeName = '';
+      var a = -1, d = -1, v = -1, vs = -1, dxc = -1, dyc = -1, dName = '', vName = '', slopeC = -1, slopeName = '';
       for (var c = 0; c < row.length; c++) {
         var t = String(row[c] == null ? '' : row[c]).trim();
         if (!t) continue;
         if (v < 0 && isVAngleHeader(t)) { v = c; vName = t; continue; }
         if (vs < 0 && /^vS\s*[（(]?\s*mm/i.test(t)) vs = c;
+        if (dxc < 0 && !/改正|坐标|^\s*v/i.test(t) && (/[Δ△]\s*x\b/i.test(t) || /x\s*增量/i.test(t))) dxc = c;
+        if (dyc < 0 && !/改正|坐标|^\s*v/i.test(t) && (/[Δ△]\s*y\b/i.test(t) || /y\s*增量/i.test(t))) dyc = c;
         if (a < 0 && /角|方位|转角/.test(t)) a = c;
         if (slopeC < 0 && /斜距/.test(t)) { slopeC = c; slopeName = t; }
         if (d < 0 && /边|距离|长度|平距|斜距/.test(t)) { d = c; dName = t; }
@@ -2964,7 +2966,7 @@ function computeConnectingTraverse(cfg) {
       /* 必须「角度列 ≠ 边长列」才算表头：起算说明行会同时命中两个正则，但两列相同 */
       if (a >= 0 && d >= 0 && a !== d) {
         headerIdx = r; angCol = a; distCol = d; vCol = v;
-        vsCol = vs; distColName = dName;
+        vsCol = vs; dxCol = dxc; dyCol = dyc; distColName = dName;
         if (/斜距/.test(dName)) distKind = 'slope';
         else if (/平距|水平距离/.test(dName)) distKind = 'horiz';
         if (v >= 0 && /天顶/.test(vName)) vAngleKind = 'zenith';
@@ -2972,7 +2974,25 @@ function computeConnectingTraverse(cfg) {
       }
     }
 
-    var out = [], start = (headerIdx >= 0) ? headerIdx + 1 : 0;
+    function decPlacesOf(s) {
+      var str = String(s == null ? '' : s).trim().replace(/,/g, '');
+      var m = /\.(\d+)/.exec(str);
+      return m ? m[1].length : 0;
+    }
+
+    /* 检测 xlsx / 文本中的「坐标反算值」元信息（如 GB 50026 二/三级简化平差依据行与表尾说明行） */
+    var hasBackCalcMeta = false;
+    for (var mr = 0; mr < rows2d.length; mr++) {
+      if (mr === headerIdx) continue;
+      var mrow = rows2d[mr] || [];
+      for (var mc = 0; mc < mrow.length; mc++) {
+        if (/坐标反算值/.test(String(mrow[mc] == null ? '' : mrow[mc]))) { hasBackCalcMeta = true; break; }
+      }
+      if (hasBackCalcMeta) break;
+    }
+    var canRestoreFromDelta = headerIdx >= 0 && vsCol < 0 && distKind !== 'slope' && !/斜距/.test(distColName) && dxCol >= 0 && dyCol >= 0;
+
+    var out = [], hypotMeta = [], start = (headerIdx >= 0) ? headerIdx + 1 : 0;
     var suspectV = false;
     for (var i = start; i < rows2d.length; i++) {
       var row2 = rows2d[i] || [];
@@ -2983,7 +3003,7 @@ function computeConnectingTraverse(cfg) {
       /* 合计行与表底汇总区（闭合差 / 平差 / 改平 / 依据 / 起算）都不是观测数据 */
       if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注|单位权|先验|最弱点|精度|闭合检核|附合检核)/.test(firstCell)) continue;
 
-      var ang, dist, vangle = '';
+      var ang, dist, vangle = '', metaItem = null;
       if (headerIdx >= 0) {
         ang = cellText(row2[angCol]); dist = cellText(row2[distCol]);
         if (vCol >= 0) vangle = cellText(row2[vCol]);
@@ -2997,6 +3017,21 @@ function computeConnectingTraverse(cfg) {
             var dNum = Number(String(dist).replace(/,/g, '')), vNum = Number(String(vsRaw).replace(/,/g, ''));
             if (isFinite(dNum) && isFinite(vNum)) dist = String(Math.round((dNum - vNum / 1000) * 1e9) / 1e9);
           }
+        } else if (canRestoreFromDelta && dist !== '' && dist !== '—') {
+          var dxRaw = cellText(row2[dxCol]), dyRaw = cellText(row2[dyCol]);
+          if (dxRaw !== '' && dyRaw !== '') {
+            var dN = Number(String(dist).replace(/,/g, ''));
+            var dxN = Number(String(dxRaw).replace(/,/g, ''));
+            var dyN = Number(String(dyRaw).replace(/,/g, ''));
+            var hy = (isFinite(dxN) && isFinite(dyN)) ? Math.hypot(dxN, dyN) : NaN;
+            if (isFinite(dN) && dN > 0 && isFinite(hy) && hy > 0) {
+              metaItem = {
+                dNum: dN,
+                hy: hy,
+                dp: Math.max(decPlacesOf(dist), decPlacesOf(dxRaw), decPlacesOf(dyRaw))
+              };
+            }
+          }
         }
       } else {
         if (cells.length < 2) { continue; }
@@ -3009,7 +3044,39 @@ function computeConnectingTraverse(cfg) {
         if (!/\d/.test(ang) || !/\d/.test(dist)) continue;
       }
       out.push({ angle: ang, dist: dist, vangle: vangle });
+      hypotMeta.push(metaItem);
     }
+
+    /* 平距近似反算成果表（无 vS 列，如 GB 50026 二/三级简化平差 CSV/TSV/XLSX）：
+       用原始坐标增量 hypot(ΔX, ΔY) 还原观测平距；普通近似表/支导线表原字不动不漂移。 */
+    if (canRestoreFromDelta && out.length) {
+      var maxDp = 0, hasMeta = false;
+      for (var k = 0; k < hypotMeta.length; k++) {
+        if (hypotMeta[k]) {
+          hasMeta = true;
+          if (hypotMeta[k].dp > maxDp) maxDp = hypotMeta[k].dp;
+        }
+      }
+      if (hasMeta) {
+        var tableDp = (maxDp > 4) ? Math.min(maxDp, 8) : 4;
+        var tol = 1.5 * Math.pow(10, -tableDp);
+        var isBackCalcTable = hasBackCalcMeta;
+        if (!isBackCalcTable) {
+          for (var j = 0; j < hypotMeta.length; j++) {
+            if (hypotMeta[j] && Math.abs(hypotMeta[j].hy - hypotMeta[j].dNum) > tol) {
+              isBackCalcTable = true;
+              break;
+            }
+          }
+        }
+        if (isBackCalcTable) {
+          for (var q = 0; q < out.length; q++) {
+            if (hypotMeta[q]) out[q].dist = fmtFixed(hypotMeta[q].hy, tableDp);
+          }
+        }
+      }
+    }
+
     return { rows: out, headerIdx: headerIdx, distKind: distKind, vAngleKind: vAngleKind, vCol: vCol, vsCol: vsCol, suspectV: suspectV };
   }
 
@@ -3144,7 +3211,8 @@ function computeConnectingTraverse(cfg) {
     scaleFld: $('scaleFld'), lvlFld: $('lvlFld'), lvlSel: $('lvlSel'),
     adjMethod: $('adjMethod'), adjMethodFld: $('adjMethodFld'),
     errSummary: $('errSummary'), rigSummary: $('rigSummary'), errHead: $('errHead'), errFoot: $('errFoot'), m0Fld: $('m0Fld'),
-    printTitle: $('printTitle'), printErrMeta: $('printErrMeta')
+    printTitle: $('printTitle'), printErrMeta: $('printErrMeta'),
+    azSummary: $('azSummary'), bxLabel: $('bxLabel'), byLabel: $('byLabel'), azFormula: $('azFormula')
   };
 
   var rows = [];
@@ -3903,6 +3971,10 @@ function computeConnectingTraverse(cfg) {
     el.azMode.disabled = loop;
     var lab = el.azMode.closest ? el.azMode.closest('.chkline') : null;
     if (lab) lab.title = loop ? '环状导线按转折角平差，不能用方位角输入' : '';
+    if (el.azSummary) el.azSummary.textContent = closed ? '用第 1 点坐标反算起始边方位角' : '用后视点坐标反算方位角';
+    if (el.bxLabel) el.bxLabel.textContent = closed ? '第 1 点 X（北）' : '后视点 X（北）';
+    if (el.byLabel) el.byLabel.textContent = closed ? '第 1 点 Y（东）' : '后视点 Y（东）';
+    if (el.azFormula) el.azFormula.textContent = closed ? 'α = atan2(Y1 − Y0, X1 − X0)' : 'α = atan2(Y后 − Y起, X后 − X起)';
     syncPrintTitle();
     syncAngleMode();
   }
@@ -4696,22 +4768,31 @@ function computeConnectingTraverse(cfg) {
   }
 
   function calcAz() {
+    var closed = isClosed();
     var bxp = num($('bx').value);
     var byp = num($('by').value);
-    if (!isFinite(bxp) || !isFinite(byp)) { setMsg('err', '后视点坐标要填两个数字'); return; }
+    if (!isFinite(bxp) || !isFinite(byp)) {
+      setMsg('err', closed ? '第 1 点坐标要填两个数字' : '后视点坐标要填两个数字');
+      return;
+    }
     var x0 = num(el.x0.value), y0 = num(el.y0.value);
     if (!isFinite(x0) || !isFinite(y0)) { setMsg('err', '起始点坐标要先填好'); return; }
     var dx = bxp - x0, dy = byp - y0;
-    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) { setMsg('err', '后视点和起始点重合了，反算不出方位角'); return; }
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) {
+      setMsg('err', closed ? '第 1 点和起点重合了，反算不出方位角' : '后视点和起始点重合了，反算不出方位角');
+      return;
+    }
     var a = C.norm360(Math.atan2(dy, dx) * C.R2D);
     /* 写回精度：dms 保留 4 位小数秒（0.0001″）、dec 保留 8 位小数（0.00000001°）。
        这里不是展示取位——是给核心的输入，舍入误差会被整条导线长度放大。 */
     var shown = el.angMode.value === 'dec' ? a.toFixed(8) : toDmsText(a, 4);
     if (shown === '360.00000000') shown = '0.00000000';   /* dec 四舍五入到 360° 时归 0，不显示 360° */
     el.a0.value = shown;
-    schedule();
+    if (timer) { clearTimeout(timer); timer = null; }
+    render();
+    save();
     var msgAz = el.angMode.value === 'dec' ? shown + '°' : (function () { var p = shown.split(' '); return p[0] + '°' + p[1] + '′' + p[2] + '″'; })();
-    setMsg('ok', '反算得到 α = ' + msgAz + '，已填入');
+    setMsg('ok', (closed ? '反算得到起始边方位角 α = ' : '反算得到 α = ') + msgAz + '，已填入');
   }
 
   function loadDemo() {

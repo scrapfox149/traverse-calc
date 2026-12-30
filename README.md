@@ -53,10 +53,10 @@
 | **规范模板设置页 & 限差校核** | 完成：支导线按「规范 + 比例尺」（GB 50026 5.2.8 + 表 5.2.8、CJJ/T 8 6.3.6 + 表 6.3.5［边数 ≤4、总长 ≤附合 1/2、最大边长 ≤2×平均边长］、GB/T 50308 5.2.3 + 表 5.2.4 注 3［总长 ≤附合 1/3、边数 ≤4］；含图根限定与相关说明）；闭合/附合按「规范 + 等级」（GB 50026 表 3.3.1 / CJJ/T 8 表 4.4.2 / GB/T 50308 表 3.3.2-1） |
 | **用户自定义限值**（6 种可测对象） | 完成：边数、平均边长、导线总长、最长边、最短边、最长边比最短边 |
 | 方位角 / 转角双输入方式；4 位 / 6 位小数（四舍六入五看前） | 完成 |
-| **导入 Excel（.xlsx）/ CSV / TXT / TSV** | 完成：表头识别、竖直角/天顶距列自动识别与改平、GBK 回退；平距或未标明口径时不猜 |
+| **导入 Excel（.xlsx）/ CSV / TXT / TSV** | 完成：表头识别、竖直角/天顶距列自动识别与改平、GBK 回退；平距或未标明口径时不猜；严密成果表（`vS`）与 GB 50026 二/三级反算列平距成果表回读均自动还原原始观测平距 |
 | **导出 Excel（.xlsx）/ CSV / 复制 / 打印（存 PDF）** | 完成：斜距模式带「竖直读数(竖直角/天顶距)」列与末列「斜距(m)」（现有列顺序不变），并附改平算式与口径说明；**界面结果表 / 打印 / 导出三处同源**，成果表自证口径；严密平差模式多一列 vS(mm)，表尾带平差方法、σ0、先验定权与最弱点 mP；点「打印成果表 / 存 PDF」或按 `Ctrl+P` 默认**只打印成果表**（自动切换标题与 PDF 默认文件名，隐藏输入卡与按钮，A4 横向） |
 | **工程文件（保存/打开 `.json`）** | 完成：保存全部输入（含规范与我的仪器）与结果快照，回读重算自动比对（容差 `1e-6 m`） |
-| **回归测试** | `tests/check-*.cjs` 共 **29 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 39 项、`check-rigorous.cjs` 39 项、`check-ui-rigorous.cjs` 35 项、`check-ui-rigorous-fixes.cjs` 18 项、`check-ui-calcaz.cjs` 21 项、`check-backcalc.cjs` 31 项、`check-demo-slope.cjs` 34 项、`check-cjjt8-support.cjs` 36 项、`check-print-result.cjs` 24 项） |
+| **回归测试** | `tests/check-*.cjs` 共 **29 个脚本全绿**（含 `check-instrument.cjs` 37 项、`check-ui-instrument.cjs` 39 项、`check-rigorous.cjs` 39 项、`check-ui-rigorous.cjs` 35 项、`check-ui-rigorous-fixes.cjs` 18 项、`check-import.cjs` 28 项、`check-ui-calcaz.cjs` 31 项、`check-backcalc.cjs` 43 项、`check-demo-slope.cjs` 34 项、`check-cjjt8-support.cjs` 36 项、`check-print-result.cjs` 24 项） |
 
 ## 四、技术架构（改代码前必看）
 
