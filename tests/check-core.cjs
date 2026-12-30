@@ -32,7 +32,7 @@ t('边长缺失 → warn', has(r, 'warn', '没有有效边长'), '');
 r = C.checkLimits({ normKey:'GBT50308-2017', scale:'1:5000', rows:[{dist:100}] });
 t('缺比例尺 → warn', has(r, 'warn', '未收录「1:5000」'), '');
 r = C.checkLimits({ normKey:'CJJT8-2011', scale:'1:500', rows:[{dist:100}] });
-t('CJJT8 → 第4章未设', r.basis.includes('第 4 章未设支导线'), r.basis);
+t('CJJT8 → 图根支导线 6.3.6', r.basis.includes('图根支导线（6.3.6 + 表 6.3.5）'), r.basis);
 r = C.checkLimits({ normKey:'GB50026-2020', scale:'1:500', rows:[{dist:100}] });
 t('国标 → 适用前提', has(r, 'info', '困难地区'), '');
 t('国标 → 说明含不应超过', has(r, 'info', '不应超过表 5.2.8'), '');

@@ -1,7 +1,8 @@
-/* check-demo-slope.cjs — 「载入斜距算例」（#loadDemoSlope）独立自测与回归（2026-12-27，共 32 项）
-   覆盖：新入口可用性、支导线(3边竖直角)/闭合(6点环天顶距)/附合(6站5边天顶距)三套合成斜距算例、
-         独立初等三角函数平距与坐标真值核对、结果表/CSV/XLSX同源、原#loadDemo平距三套不回归、
-         azMode自动复位、已有数据取消确认不覆盖、未知travType安全回落。 */
+/* check-demo-slope.cjs — 算例入口按当前距离模式（#loadDemo）独立自测与回归（2026-12-30，共 34 项）
+   覆盖：唯一 #loadDemo 按钮按 #distType 切换平距/斜距算例、无独立 #loadDemoSlope 按钮、
+         支导线(3边竖直角)/闭合(6点环天顶距)/附合(6站5边天顶距)三套合成斜距算例、
+         独立初等三角函数平距与坐标真值核对、结果表/CSV/XLSX同源、原平距三套不回归、
+         azMode自动复位、防抖timer清理、已有数据取消确认不覆盖（平距/斜距双模式）、未知travType安全回落。 */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -415,10 +416,10 @@ function parseTableHtml(src) {
   const app = createApp(new Map());
   const btnSlope = app.byId.get('loadDemoSlope');
   const btnFlat = app.byId.get('loadDemo');
-  t('1.1 #loadDemoSlope 按钮存在、不隐藏且文案为「载入斜距算例」',
-    !!btnSlope && !btnSlope.hidden && btnSlope.textContent === '载入斜距算例',
-    btnSlope ? { hidden: btnSlope.hidden, text: btnSlope.textContent } : null);
-  t('1.2 原 #loadDemo 平距算例按钮并列存在且不隐藏',
+  t('1.1 独立 #loadDemoSlope 按钮已移除且 HTML 中无 loadDemoSlope 残留',
+    !btnSlope && !html.includes('loadDemoSlope'),
+    { hasBtn: !!btnSlope, hasInHtml: html.includes('loadDemoSlope') });
+  t('1.2 唯一 #loadDemo「载入算例」按钮存在且不隐藏',
     !!btnFlat && !btnFlat.hidden && btnFlat.textContent === '载入算例',
     btnFlat ? { hidden: btnFlat.hidden, text: btnFlat.textContent } : null);
 }
@@ -426,10 +427,11 @@ function parseTableHtml(src) {
 /* ==================== 2. 支导线斜距算例（竖直角 vangle，9 项） ==================== */
 {
   const app = createApp(new Map());
-  /* 事先勾选 azMode 验证 loadDemoSlope 能自动复位为转折角模式 */
+  /* 先切距离类型为斜距并勾选 azMode，验证 #loadDemo 能按 distType 载入斜距并自动复位 azMode */
+  setVal(app, 'distType', 'slope');
   const az = app.byId.get('azMode');
   az.checked = true; az.dispatchEvent({ type: 'change', target: az });
-  app.byId.get('loadDemoSlope').click();
+  app.byId.get('loadDemo').click();
   app.flushTimers();
 
   t('2.1 支导线斜距载入后自动复位 azMode=false 并设 angMode=dms / angleType=left',
@@ -490,7 +492,8 @@ function parseTableHtml(src) {
 {
   const app = createApp(new Map());
   setVal(app, 'travType', 'closed');
-  app.byId.get('loadDemoSlope').click();
+  setVal(app, 'distType', 'slope');
+  app.byId.get('loadDemo').click();
   app.flushTimers();
 
   t('3.1 闭合导线斜距载入后 distType=slope、vtype=zenith 且 body 激活 slope-mode',
@@ -555,7 +558,8 @@ function parseTableHtml(src) {
 {
   const app = createApp(new Map());
   setVal(app, 'travType', 'connecting');
-  app.byId.get('loadDemoSlope').click();
+  setVal(app, 'distType', 'slope');
+  app.byId.get('loadDemo').click();
   app.flushTimers();
 
   t('4.1 附合导线斜距载入后 distType=slope、vtype=zenith 且起终点坐标正确填入',
@@ -603,62 +607,116 @@ function parseTableHtml(src) {
     bodyRows[5]);
 }
 
-/* ==================== 5. 原平距 #loadDemo 零回归 & 取消/异常兜底（6 项） ==================== */
+/* ==================== 5. 同一 #loadDemo 切换平距/斜距零回归 & 防抖/取消/异常兜底（8 项） ==================== */
 {
   const app = createApp(new Map());
-  /* 先载入斜距，再切回原 #loadDemo 平距：三种模式各验一次 */
-  app.byId.get('loadDemoSlope').click();
+  /* 先载入斜距，再切回平距点同一 #loadDemo：三种模式各验一次 */
+  setVal(app, 'distType', 'slope');
   app.byId.get('loadDemo').click();
   app.flushTimers();
-  t('5.1 支导线从斜距切回原 #loadDemo：自动恢复 distType=horiz、移除 slope-mode、9 边正常出表',
+  setVal(app, 'distType', 'horiz');
+  app.byId.get('loadDemo').click();
+  app.flushTimers();
+  t('5.1 支导线从斜距切 horiz 点同一 #loadDemo：载入平距 9 边、移除 slope-mode、8 列表头',
     app.byId.get('distType').value === 'horiz' &&
     !app.document.body.classList.contains('slope-mode') &&
     readObsRows(app).length === 9 &&
     parseTableHtml(app.byId.get('resHead').innerHTML)[0].length === 8);
 
   setVal(app, 'travType', 'closed');
-  app.byId.get('loadDemoSlope').click();
+  setVal(app, 'distType', 'slope');
   app.byId.get('loadDemo').click();
   app.flushTimers();
-  t('5.2 闭合导线从斜距切回原 #loadDemo：自动恢复平距 10 点环且 Wβ≈+60.8″~61.0″ 不回归',
+  setVal(app, 'distType', 'horiz');
+  app.byId.get('loadDemo').click();
+  app.flushTimers();
+  t('5.2 闭合导线从斜距切 horiz 点同一 #loadDemo：载入平距 10 点环且 Wβ≈+60.8″~61.0″ 不回归',
     app.byId.get('distType').value === 'horiz' &&
     readObsRows(app).length === 10 &&
     Math.abs(parseFloat(app.byId.get('sumWb').textContent.replace(/[^\d.+-]/g, '')) - 60.9) <= 0.25,
     app.byId.get('sumWb').textContent);
 
   setVal(app, 'travType', 'connecting');
-  app.byId.get('loadDemoSlope').click();
+  setVal(app, 'distType', 'slope');
+  app.byId.get('loadDemo').click();
+  app.flushTimers();
+  setVal(app, 'distType', 'horiz');
   app.byId.get('loadDemo').click();
   app.flushTimers();
   const connRows = parseTableHtml(app.byId.get('resBody').innerHTML);
-  t('5.3 附合导线从斜距切回原 #loadDemo：自动恢复平距 10 站且终点闭合回 (502500.0000, 301400.0000)',
+  t('5.3 附合导线从斜距切 horiz 点同一 #loadDemo：载入平距 10 站且终点闭合回 (502500.0000, 301400.0000)',
     app.byId.get('distType').value === 'horiz' &&
     readObsRows(app).length === 10 &&
     connRows[9][9] === '502500.0000' && connRows[9][10] === '301400.0000',
     connRows[9]);
 
-  /* 已有数据时用户点击取消 confirm=false：不得覆盖现有数据与距离类型 */
-  const appCancel = createApp(new Map(), { confirmResult: false });
-  appCancel.setObsRows([{ id: 'KEEP1', angle: '180 00 00', dist: '88.888', zenith: '' }]);
-  appCancel.byId.get('loadDemoSlope').click();
-  appCancel.flushTimers();
-  const kept = readObsRows(appCancel);
-  t('5.4 已有观测数据时 confirm 返回 false：不覆盖原观测行且保持 distType=horiz',
-    appCancel.byId.get('distType').value === 'horiz' &&
-    kept[0].id === 'KEEP1' && kept[0].dist === '88.888', kept[0]);
+  /* 挂起防抖 timer 后立刻切换 distType 并点 #loadDemo：旧 timer 应被清理，斜距算例不被污染 */
+  const appTimer = createApp(new Map());
+  setVal(appTimer, 'travType', 'open');
+  setVal(appTimer, 'distType', 'horiz');
+  appTimer.byId.get('loadDemo').click();
+  appTimer.flushTimers();
+  /* 模拟用户刚切换下拉（不 flushTimers），立即点击 #loadDemo */
+  setVal(appTimer, 'distType', 'slope');
+  appTimer.byId.get('loadDemo').click();
+  appTimer.flushTimers();
+  const tOpenRows = readObsRows(appTimer);
+  setVal(appTimer, 'travType', 'closed');
+  setVal(appTimer, 'distType', 'slope');
+  appTimer.byId.get('loadDemo').click();
+  appTimer.flushTimers();
+  const tClosedRows = readObsRows(appTimer);
+  setVal(appTimer, 'travType', 'connecting');
+  setVal(appTimer, 'distType', 'slope');
+  appTimer.byId.get('loadDemo').click();
+  appTimer.flushTimers();
+  const tConnRows = readObsRows(appTimer);
+  t('5.4 挂起防抖 timer 时切斜距立即点 #loadDemo：3×2 套算例均准确载入且不被旧防抖污染',
+    tOpenRows.length === 3 && tOpenRows[0].dist === '200.000' &&
+    tClosedRows.length === 6 && tClosedRows[0].id === 'S1' &&
+    tConnRows.length === 6 && tConnRows[0].id === 'M' && tConnRows[5].id === 'N',
+    { open: tOpenRows.length, closed: tClosedRows.length, conn: tConnRows.length });
 
-  /* 未知/异常 travType 时点击 #loadDemoSlope：不抛错、不静默失效，优雅回落支导线斜距 */
+  /* 平距模式下已有数据时 confirm=false：不覆盖数据也不改距离类型 */
+  const appCancelFlat = createApp(new Map(), { confirmResult: false });
+  appCancelFlat.setObsRows([{ id: 'KEEPF', angle: '180 00 00', dist: '77.777', zenith: '' }]);
+  appCancelFlat.byId.get('loadDemo').click();
+  appCancelFlat.flushTimers();
+  const keptFlat = readObsRows(appCancelFlat);
+  t('5.5 平距模式已有数据时 confirm 返回 false：不覆盖原观测行且保持 distType=horiz',
+    appCancelFlat.byId.get('distType').value === 'horiz' &&
+    keptFlat[0].id === 'KEEPF' && keptFlat[0].dist === '77.777', keptFlat[0]);
+
+  /* 斜距模式下已有数据时 confirm=false：不覆盖原数据、不改 vtype/azMode（无半状态） */
+  const appCancelSlope = createApp(new Map(), { confirmResult: false });
+  setVal(appCancelSlope, 'distType', 'slope');
+  setVal(appCancelSlope, 'vtype', 'zenith');
+  const azCancel = appCancelSlope.byId.get('azMode');
+  azCancel.checked = true; azCancel.dispatchEvent({ type: 'change', target: azCancel });
+  appCancelSlope.setObsRows([{ id: 'KEEPS', angle: '180 00 00', dist: '88.888', zenith: '89 00 00' }]);
+  appCancelSlope.byId.get('loadDemo').click();
+  appCancelSlope.flushTimers();
+  const keptSlope = readObsRows(appCancelSlope);
+  t('5.6 斜距模式已有数据时 confirm 返回 false：不覆盖原行且保持 distType=slope / vtype=zenith / azMode=true',
+    appCancelSlope.byId.get('distType').value === 'slope' &&
+    appCancelSlope.byId.get('vtype').value === 'zenith' &&
+    azCancel.checked === true &&
+    keptSlope[0].id === 'KEEPS' && keptSlope[0].dist === '88.888' && keptSlope[0].zenith === '89 00 00',
+    { distType: appCancelSlope.byId.get('distType').value, vtype: appCancelSlope.byId.get('vtype').value, az: azCancel.checked, row: keptSlope[0] });
+
+  /* 未知/异常 travType + distType=slope 点击 #loadDemo：不抛错、不静默失效，优雅回落支导线斜距 */
   const appUnknown = createApp(new Map());
+  setVal(appUnknown, 'distType', 'slope');
   appUnknown.byId.get('travType').value = 'unknown_mode';
   let threw = false;
   try {
-    appUnknown.byId.get('loadDemoSlope').click();
+    appUnknown.byId.get('loadDemo').click();
     appUnknown.flushTimers();
   } catch (e) { threw = true; }
   const unkBody = parseTableHtml(appUnknown.byId.get('resBody').innerHTML);
-  t('5.5 异常未知 travType 点击 #loadDemoSlope 不抛错、不静默失效，安全回落支导线斜距算例',
+  t('5.7 异常未知 travType + distType=slope 点击 #loadDemo 不抛错、安全回落支导线斜距算例',
     !threw && appUnknown.byId.get('distType').value === 'slope' && unkBody.length === 4);
-  t('5.6 回落算例计算成果正常（第 1 点坐标 1100.0000, 2000.0000）',
+  t('5.8 回落算例计算成果正常（第 1 点坐标 1100.0000, 2000.0000）',
     unkBody[1] && unkBody[1][7] === '1100.0000' && unkBody[1][8] === '2000.0000', unkBody[1]);
 }
 
