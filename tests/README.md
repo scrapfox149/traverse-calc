@@ -1,6 +1,6 @@
 # 导线计算器 · 回归测试
 
-改完 `../支导线计算器.html` 后，从这里跑一遍。**28 个 `check-*.cjs` 脚本全绿才算没改坏。**
+改完 `../支导线计算器.html` 后，从这里跑一遍。**29 个 `check-*.cjs` 脚本全绿才算没改坏。**
 
 ## 怎么跑
 
@@ -10,7 +10,7 @@ cd <工作区根>
 for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; done
 ```
 
-## 每个测什么（28 个 `check-*.cjs`）
+## 每个测什么（29 个 `check-*.cjs`）
 
 | 文件 | 规模 | 覆盖 |
 |---|---|---|
@@ -42,6 +42,7 @@ for f in tools/survey/tests/check-*.cjs; do echo "=== $f ==="; "$NODE" "$f"; don
 | `check-backcalc.cjs` | 31 项 | **反算列（GB 50026-2020 二、三级简化平差）**（2026-12-25）：核心 backCalc 另存 alphaBack/distBack、独立 atan2/hypot 核对、原 alpha/dist 不改、不误伤严密/其它等级/规范；`checkClosedLimits` 依据行（已反算 vs 旧警示）；界面结果表显示反算值、xlsx 合计=显示反算边长之和、平差方法行注明、闭合/附合与等级切换 |
 | `check-demo-slope.cjs` | 34 项 | **算例入口按当前距离模式**（唯一 `#loadDemo`「载入算例」按 `#distType` 切换平距/斜距，无独立 `#loadDemoSlope`）：支导线 3 边竖直角（含 200 m / +60° → 100 m 与 -30° 俯角）+ 闭合 6 点环天顶距 + 附合 6 站 5 边天顶距三套合成算例 UI 载入、独立三角函数平距/闭合差/坐标真值核对、导出同源、3×2 套平距/斜距切换零回归、防抖 timer 清理、平距/斜距取消确认与异常模式兜底 |
 | `check-cjjt8-support.cjs` | 36 项 | **CJJ/T 8-2011 图根支导线实盘校核**（`6.3.6 + 表 6.3.5`）：模板结构/basis/note、1:500/1:1000/1:2000 三比例尺边数上限 4、总长上限 450/900/1500（1/2）与最大边长上限 160/300/500 的 ok/超限两侧、`lenRatio` 动态文案（CJJ 1/2 vs GB/T 50308 1/3）、旧规范零回归、`overrides.maxSide` 覆盖与 `customs` 并存、UI 联动与斜距改平无浮点尾巴 |
+| `check-print-result.cjs` | 24 项 | **只打印成果表 / 存 PDF**：`#resultCard` / `#printHead` / `#printTitle` 静态唯一、`#printPage` 文案与 PDF 提示、`@media print` 默认隔离（含 `Ctrl+P` 生效、A4 横向、表头重复、隐藏输入卡与 `#errBox` 空框/内部输入框）、标题/严密 `#errBox` 在点击打印与 `beforeprint`/`afterprint` 时自动切换与恢复 |
 
 ## 单独脚本：`verify-seg.cjs`
 

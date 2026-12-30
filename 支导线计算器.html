@@ -188,6 +188,9 @@
   .only-slope{display:none}
   body.slope-mode .only-slope{display:table-cell}
 
+  .print-only,.print-head{display:none}
+  .print-tip{margin-top:7px;color:#7b8a9a;font-size:12px}
+
   @media (max-width:640px){
     body{padding:12px 8px 60px}
     .card{padding:12px 12px 14px;border-radius:9px}
@@ -195,18 +198,44 @@
     .btn{padding:7px 11px}
   }
   @media print{
-    @page{size:A4 landscape;margin:10mm}
-    body{background:#fff;padding:0;font-size:11px}
-    .wrap{max-width:none}
-    .card{box-shadow:none;break-inside:avoid;border-color:#bbb;padding:8px 10px}
-    .toolbar,.btn{display:none!important}
-    details{border:none}
-    details>summary{display:none}
-    details .body{display:block!important}
-    input,select{border:none;background:#fff;padding:2px}
-    .tblwrap{overflow:visible;border:none}
-    table{font-size:9.5px}
-    th,td{padding:3px 4px;white-space:nowrap}
+    @page{size:A4 landscape;margin:8mm 9mm}
+    html,body{background:#fff!important;color:#000;padding:0!important;margin:0!important;font-size:10.5px;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .wrap{max-width:none!important;margin:0!important;padding:0!important}
+    /* 默认只打印结果卡（点击按钮与直接按 Ctrl+P 均生效） */
+    header,.copyright,.wrap>section.card:not(#resultCard){display:none!important}
+    #resultCard{border:none!important;box-shadow:none!important;border-radius:0!important;
+      padding:0!important;margin:0!important;break-inside:auto!important;page-break-inside:auto!important}
+    #resultCard>h2,#resultCard .unitrow,#msg,#resultCard .toolbar,.print-tip,.btn,.nbtn{display:none!important}
+    .print-head:not([hidden]){display:block!important;margin:0 0 6px;padding:0 0 4px;border-bottom:1.5px solid #1b2530}
+    .print-head h1{font-size:15px;margin:0;font-weight:700;text-align:center;letter-spacing:.8px;color:#1b2530}
+    .basis{font-size:9.5px;line-height:1.35;margin:0 0 4px;padding:3px 7px;background:#f4f8fd;border-left:2.5px solid #1565c0;color:#1b2530}
+    .limits{margin:0 0 5px}
+    .limits:empty{display:none!important}
+    .limits .li{font-size:9px;padding:2px 7px;margin-bottom:2px;line-height:1.3}
+    .tblwrap{overflow:visible!important;border:none!important;border-radius:0!important}
+    table{width:100%!important;border-collapse:collapse;font-size:9.2px}
+    body.slope-mode #resultCard table{font-size:8.4px}
+    thead{display:table-header-group}
+    tr{break-inside:avoid;page-break-inside:avoid}
+    th,td{border:1px solid #cbd5e1;padding:2.5px 3.5px;white-space:nowrap}
+    body.slope-mode #resultCard th,body.slope-mode #resultCard td{padding:2px 2.8px}
+    th{background:#f1f5f9!important;color:#1b2530!important;font-size:inherit}
+    .tblwrap table th:first-child,.tblwrap table td:first-child{width:auto!important;padding-left:4px}
+    .tblwrap table th:last-child,.tblwrap table td:last-child{padding-right:4px}
+    .summary{margin-top:6px;padding-top:5px;gap:18px;border-top:1px solid #cbd5e1;break-inside:avoid;page-break-inside:avoid}
+    .summary .k{font-size:9.5px}
+    .summary .v{font-size:11.5px}
+    /* 精度评定 / 误差估算框：空框不打；支导线未展开不打；内部输入框与「我的仪器」一律不打 */
+    #errBox[hidden],#errBox:not(.has-data),#errBox.has-data:not([open]):not(.rig-active){display:none!important}
+    #errBox{border-top:1px solid #cbd5e1;margin-top:7px;padding-top:5px}
+    #errBox>summary{cursor:default;color:#1b2530;font-size:10.5px;font-weight:700;margin-bottom:3px}
+    #errBox>summary::before{display:none!important}
+    #errBox .body{margin-top:2px;font-size:9.5px}
+    #errBox .unitrow,#errBox .grid3,#errBox .cstbox,#instNote,#errFoot{display:none!important}
+    .print-only:not([hidden]){display:block!important}
+    .print-err-meta{font-size:9px;color:#334155;margin:0 0 4px}
+    #rigSummary{font-size:9px;line-height:1.35;margin:0 0 4px!important;padding:3px 7px}
   }
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
@@ -458,7 +487,8 @@
   </section>
 
   <!-- ========== 计算结果 ========== -->
-  <section class="card">
+  <section class="card" id="resultCard">
+    <div class="print-head" id="printHead"><h1 id="printTitle">支导线计算成果表</h1></div>
     <h2>计算结果 <span class="hint">坐标、方位角、坐标增量（本测站到下一点的差值）</span></h2>
     <div class="unitrow">
       <label class="chkline"><input type="checkbox" id="show6"> 看 6 位小数（原始值）</label>
@@ -498,9 +528,10 @@
         <button class="btn" id="copyRes" type="button">复制结果（可直接粘进 Excel）</button>
         <button class="btn primary" id="exportXlsx" type="button">导出 Excel（.xlsx）</button>
         <button class="btn" id="exportCsv" type="button">导出 CSV</button>
-        <button class="btn" id="printPage" type="button">打印</button>
+        <button class="btn" id="printPage" type="button" title="只打印当前成果表；在系统打印窗口将目标打印机选为「另存为 PDF」即可导出 PDF">打印成果表 / 存 PDF</button>
       </div>
     </div>
+    <p class="note print-tip">提示：点「打印成果表 / 存 PDF」或按 <code>Ctrl+P</code> 默认只输出当前成果表（不含上方输入区）；在打印对话框把目标打印机选为「<b>另存为 PDF</b> / Microsoft Print to PDF」即可保存 PDF。</p>
 
     <!-- 误差估算 -->
     <details id="errBox">
@@ -520,6 +551,7 @@
         </div>
         <p id="instNote" style="margin:-2px 0 10px;color:#657585;font-size:12px"></p>
         <div class="note" id="rigSummary" hidden style="margin:0 0 10px"></div>
+        <div class="print-only print-err-meta" id="printErrMeta" hidden></div>
         <div class="grid3" style="margin-bottom:10px">
           <label class="fld"><span>测角中误差 m<sub>β</sub>（″）</span>
             <input id="mb" inputmode="decimal" value="0.5" autocomplete="off">
@@ -3111,7 +3143,8 @@ function computeConnectingTraverse(cfg) {
     wbItem: $('wbItem'), fItem: $('fItem'), kItem: $('kItem'),
     scaleFld: $('scaleFld'), lvlFld: $('lvlFld'), lvlSel: $('lvlSel'),
     adjMethod: $('adjMethod'), adjMethodFld: $('adjMethodFld'),
-    errSummary: $('errSummary'), rigSummary: $('rigSummary'), errHead: $('errHead'), errFoot: $('errFoot'), m0Fld: $('m0Fld')
+    errSummary: $('errSummary'), rigSummary: $('rigSummary'), errHead: $('errHead'), errFoot: $('errFoot'), m0Fld: $('m0Fld'),
+    printTitle: $('printTitle'), printErrMeta: $('printErrMeta')
   };
 
   var rows = [];
@@ -3428,6 +3461,7 @@ function computeConnectingTraverse(cfg) {
 
   /* ---------- 主计算与渲染 ---------- */
   function render() {
+    syncPrintTitle();
     var mode = el.angMode.value;
     var slope = el.distType.value === 'slope';
     var rig = adjMethodSel() === 'rigorous';
@@ -3737,12 +3771,18 @@ function computeConnectingTraverse(cfg) {
     if (el.m0Fld) el.m0Fld.hidden = false;
     if (el.errFoot) el.errFoot.hidden = false;
     if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
+    if (el.errBox) {
+      el.errBox.classList.toggle('has-data', false);
+      el.errBox.classList.toggle('rig-active', false);
+    }
+    if (el.printErrMeta) { el.printErrMeta.hidden = true; el.printErrMeta.textContent = ''; }
   }
   function renderErr(res) {
     if (!el.errBox) return;
     var loop = isLoop();
     if (!loop) {
       el.errBox.hidden = false;
+      el.errBox.classList.toggle('rig-active', false);
       if (el.errHead) el.errHead.innerHTML = ERR_HEAD_OPEN;
       if (el.errSummary) el.errSummary.textContent = ERR_SUMMARY_OPEN;
       if (el.rigSummary) { el.rigSummary.hidden = true; el.rigSummary.innerHTML = ''; }
@@ -3751,11 +3791,21 @@ function computeConnectingTraverse(cfg) {
       if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
       var ok = res.rows.filter(function (x) { return !x.bad && !x.pending; });
       if (!ok.length) {
+        el.errBox.classList.toggle('has-data', false);
+        if (el.printErrMeta) { el.printErrMeta.hidden = true; el.printErrMeta.textContent = ''; }
         el.errBody.innerHTML = '<tr><td colspan="4" style="color:#8a97a5">填入数据后自动估算</td></tr>';
         if (el.m0Warn) el.m0Warn.hidden = !(num(el.m0.value) > 0);
         return;
       }
       var est = C.estimateErrors(res, num(el.mb.value), num(el.ms.value), num(el.m0.value), num(el.mppm.value));
+      el.errBox.classList.toggle('has-data', est.length > 0);
+      if (el.printErrMeta) {
+        var m0v = num(el.m0.value);
+        el.printErrMeta.hidden = false;
+        el.printErrMeta.textContent = '先验误差参数：测角 mβ = ' + fmtOrDash(num(el.mb.value), 2) +
+          '″，测距 mS = ' + fmtOrDash(num(el.ms.value), 2) + ' mm + ' + fmtOrDash(num(el.mppm.value), 2) + ' ppm·D' +
+          (m0v > 0 ? '，起始点坐标分量 m0 = ' + fmtOrDash(m0v, 2) + ' mm（未计起算方位角误差）' : '');
+      }
       var h = '';
       for (var i = 0; i < est.length; i++) {
         var e = est[i];
@@ -3768,8 +3818,15 @@ function computeConnectingTraverse(cfg) {
       return;
     }
     var rig = !!(res && res.ok && res.adjMethod === 'rigorous' && res.rigorous);
-    if (!rig) { el.errBox.hidden = true; return; }
+    if (!rig) {
+      el.errBox.hidden = true;
+      el.errBox.classList.toggle('has-data', false);
+      el.errBox.classList.toggle('rig-active', false);
+      if (el.printErrMeta) { el.printErrMeta.hidden = true; el.printErrMeta.textContent = ''; }
+      return;
+    }
     el.errBox.hidden = false;
+    if (el.printErrMeta) { el.printErrMeta.hidden = true; el.printErrMeta.textContent = ''; }
     if (el.m0Warn) el.m0Warn.hidden = true;
     if (el.m0Fld) el.m0Fld.hidden = true;
     if (el.errFoot) el.errFoot.hidden = true;
@@ -3787,6 +3844,8 @@ function computeConnectingTraverse(cfg) {
         '<br>表中方位角与边长为平差后坐标反算值，vS 为边长改正数（平差边长 − 观测边长）。';
     }
     var pts = rr.points || [];
+    el.errBox.classList.toggle('rig-active', true);
+    el.errBox.classList.toggle('has-data', pts.length > 0);
     var rh = '';
     for (var k = 0; k < pts.length; k++) {
       var pt = pts[k];
@@ -3809,6 +3868,12 @@ function computeConnectingTraverse(cfg) {
   function isClosed() { return el.travType && el.travType.value === 'closed'; }
   function isConnecting() { return el.travType && el.travType.value === 'connecting'; }
   function isLoop() { return isClosed() || isConnecting(); }
+  function currentReportTitle() {
+    return isClosed() ? '闭合导线计算成果表' : (isConnecting() ? '附合导线计算成果表' : '支导线计算成果表');
+  }
+  function syncPrintTitle() {
+    if (el.printTitle) el.printTitle.textContent = currentReportTitle();
+  }
   /* 平差方法：支导线无多余观测（r=0），没有平差一说；只有闭合/附合可选 */
   function adjMethodSel() { return (el.adjMethod && el.adjMethod.value === 'rigorous') ? 'rigorous' : 'approx'; }
 
@@ -3838,6 +3903,7 @@ function computeConnectingTraverse(cfg) {
     el.azMode.disabled = loop;
     var lab = el.azMode.closest ? el.azMode.closest('.chkline') : null;
     if (lab) lab.title = loop ? '环状导线按转折角平差，不能用方位角输入' : '';
+    syncPrintTitle();
     syncAngleMode();
   }
   function closedTpl() { return C.CLOSED_NORMS[normState.key] || null; }
@@ -4900,7 +4966,43 @@ function computeConnectingTraverse(cfg) {
     if (f) doImport(f);
     el.importFile.value = '';   /* 允许连续选同一个文件 */
   });
-  $('printPage').addEventListener('click', function () { window.print(); });
+  var baseDocTitle = (typeof document !== 'undefined' && document.title) ? document.title : '导线计算器 · 工程测量';
+  var printingState = null;
+  function enterPrintMode() {
+    if (printingState) return;
+    syncPrintTitle();
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
+    var prevT = (typeof document !== 'undefined' && document.title) ? document.title : baseDocTitle;
+    var autoOpenedErr = false;
+    if (el.errBox && !el.errBox.hidden && el.errBox.classList.contains('rig-active') && el.errBox.classList.contains('has-data') && !el.errBox.open) {
+      el.errBox.open = true;
+      autoOpenedErr = true;
+    }
+    printingState = { prevTitle: prevT, autoOpenedErr: autoOpenedErr };
+    if (typeof document !== 'undefined') document.title = currentReportTitle() + '-' + stamp;
+  }
+  function exitPrintMode() {
+    if (!printingState) return;
+    var st = printingState;
+    printingState = null;
+    if (typeof document !== 'undefined') document.title = st.prevTitle || baseDocTitle;
+    if (st.autoOpenedErr && el.errBox) el.errBox.open = false;
+  }
+  function printResult() {
+    enterPrintMode();
+    try {
+      window.print();
+    } finally {
+      exitPrintMode();
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('beforeprint', enterPrintMode);
+    window.addEventListener('afterprint', exitPrintMode);
+  }
+  $('printPage').addEventListener('click', printResult);
   $('calcAz').addEventListener('click', calcAz);
 
   [el.x0, el.y0, el.a0, el.endX, el.endY, el.endA0, el.angMode, el.angleType, el.distType, el.vtype, el.mb, el.ms, el.mppm, el.m0]
