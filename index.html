@@ -164,6 +164,8 @@
   .msg.err{background:var(--errbg);border:1px solid #f2c1bd;color:var(--err)}
   .msg.warn{background:var(--warnbg);border:1px solid var(--warnline);color:#8a6200}
   .msg.ok{background:#eaf6ee;border:1px solid #b9dfc5;color:var(--ok)}
+  .unoriented-warn{border-radius:8px;padding:9px 12px;font-size:12.5px;margin:0 0 10px;line-height:1.65;background:#fff4e5;border:1.5px solid #e67e22;border-left:4px solid var(--err);color:#7c2d12}
+  .unoriented-warn b{color:var(--err)}
 
   .summary{display:flex;gap:22px;flex-wrap:wrap;margin-top:12px;padding-top:11px;border-top:1px dashed var(--line)}
   .summary .item{display:flex;flex-direction:column;gap:1px}
@@ -209,6 +211,7 @@
     #resultCard>h2,#resultCard .unitrow,#msg,#resultCard .toolbar,.print-tip,.btn,.nbtn{display:none!important}
     .print-head:not([hidden]){display:block!important;margin:0 0 6px;padding:0 0 4px;border-bottom:1.5px solid #1b2530}
     .print-head h1{font-size:15px;margin:0;font-weight:700;text-align:center;letter-spacing:.8px;color:#1b2530}
+    .unoriented-warn:not([hidden]){display:block!important;font-size:9px;line-height:1.35;margin:0 0 4px;padding:3px 7px;background:#fff4e5!important;border:1px solid #e67e22!important;border-left:3px solid #c62828!important;color:#7c2d12!important}
     .basis{font-size:9.5px;line-height:1.35;margin:0 0 4px;padding:3px 7px;background:#f4f8fd;border-left:2.5px solid #1565c0;color:#1b2530}
     .limits{margin:0 0 5px}
     .limits:empty{display:none!important}
@@ -333,12 +336,19 @@
           <option value="open">支导线（不闭合，无闭合检核）</option>
           <option value="closed">闭合导线（回到起点，有闭合差检核）</option>
           <option value="connecting">附合导线（起终点已知，有闭合差检核）</option>
+          <option value="unoriented">无定向 / 单端定向（无角度检核）</option>
+        </select>
+      </label>
+      <label class="fld" id="orientModeFld" hidden style="max-width:290px"><span>定向方式</span>
+        <select id="orientMode">
+          <option value="none">两端均无已知方向（无定向，r=1）</option>
+          <option value="start">仅起点有已知方向（单端定向，r=2）</option>
         </select>
       </label>
       <span class="unitnote" id="typeNote">支导线从已知点、已知方向出发逐站推算。没有闭合条件，算错了看不出来。</span>
     </div>
     <div class="unitrow" id="adjMethodFld" hidden style="margin:0 0 12px;align-items:flex-end">
-      <label class="fld" style="max-width:320px"><span>平差方法（闭合 / 附合导线）</span>
+      <label class="fld" style="max-width:320px"><span>平差方法（闭合 / 附合 / 无定向）</span>
         <select id="adjMethod">
           <option value="approx">近似平差（教材通用分配）</option>
           <option value="rigorous">严密平差（加权最小二乘）</option>
@@ -353,7 +363,7 @@
       <label class="fld"><span>起始点 <b>Y</b>（东方向，m）</span>
         <input id="y0" inputmode="decimal" value="2000.000" autocomplete="off">
       </label>
-      <label class="fld"><span id="a0Label">后视方位角 <b>α</b>（测站→后视点）</span>
+      <label class="fld" id="a0Fld"><span id="a0Label">后视方位角 <b>α</b>（测站→后视点）</span>
         <input id="a0" inputmode="decimal" value="90.0000" autocomplete="off">
       </label>
       <label class="fld"><span>角度输入格式</span>
@@ -380,7 +390,7 @@
       <label class="fld"><span>终点 <b>Y</b>（东方向，m）</span>
         <input id="endY" inputmode="decimal" autocomplete="off" placeholder="m">
       </label>
-      <label class="fld"><span>终止边方位角 <b>α</b>（终点→后视点）</span>
+      <label class="fld" id="endA0Fld"><span>终止边方位角 <b>α</b>（终点→后视点）</span>
         <input id="endA0" inputmode="decimal" autocomplete="off" placeholder="如 90 45 36">
       </label>
     </div>
@@ -392,8 +402,13 @@
       ④ 这里的 α 填的是<strong>起点 → 后视点</strong>的方位角；如果你手上是「后视点 → 起点」的方位角，<strong>先 ±180°</strong> 再填（填反了角度闭合差会差整整 180°）。<br>
       程序默认按「角度闭合差 → 坐标闭合差」做近似平差，也可在上面「平差方法」切换为严密平差（加权最小二乘）；规范只给闭合差限值，<strong>分配算式不在规范里</strong>。
     </div>
+    <div class="note" id="unorientedHint" hidden style="background:#fffaf2;border:1px dashed #e6a23c;border-radius:6px;padding:8px 11px">
+      <b>无定向 / 单端定向导线的填法</b>：<br>
+      ① <b>两端无已知方向（none，r=1）</b>：起终点坐标必填，起点无已知方向（α 隐藏、由平差推算）；共填 m 条边（m≥2），<b>第 1 行</b>代表首边（转折角免填，只填首边边长），第 2～m 行填中间站转折角 + 下一边边长，不设终点站行。<br>
+      ② <b>仅起点有已知方向（start，r=2）</b>：起点坐标、起始定向边方位角 α（起点 → 后视点）与终点坐标必填，终点无已知方向（终止边 α 隐藏）；共填 m 条边，每行 = 该站转折角 + 到下一点的边长，<b>不设终点连接角行</b>。
+    </div>
 
-    <details class="azbox">
+    <details class="azbox" id="azBox">
       <summary id="azSummary">用后视点坐标反算方位角</summary>
       <div class="body">
         <div class="grid3">
@@ -495,6 +510,9 @@
       <span class="unitnote">默认显示 <b>4 位小数</b>（0.1 mm），修约规则「<b>四舍六入五看前</b>」：尾数小于 5 舍、大于 5 进、正好 5 时看前一位（奇数进一、偶数舍去）。勾选后显示 <b>6 位</b>原始小数，由你自己判断。</span>
     </div>
     <div class="msg" id="msg"></div>
+    <div class="unoriented-warn" id="unorientedWarn" hidden>
+      <b>⚠️ 无角度闭合检核警示</b>：当前模式缺少双端已知定向边，<b>无法检核角度闭合差</b>！尤其是直伸无定向导线，即便中间测站水平角存在数分乃至数度的测角粗差，弦长闭合差 f 仍可能极小而无法从内业发现（内业盲区）。<b>GB 50026-2020 第 5.2.9 条</b>规定地面条件具备时应改用卫星定位测量方法在端点增设已知方向；仅在两井定向（GB/T 50308-2017 8.2.11-4）、钻孔投点（8.3.11）或地下受限连通通道（CJJ/T 8-2011 9.7.8-3）等受限场景使用，外业须严格多测回与独立复测。
+    </div>
     <div class="basis" id="basis">依据：—</div>
     <div class="limits" id="limits"></div>
     <div class="tblwrap">
@@ -1699,39 +1717,81 @@
     var denom = eff('relDenom', '相对闭合差分母');
     var lenKm = eff('len', '导线长度上限');
 
-    out.basis = '依据：' + tpl.name + ' ' + tpl.table + ' ' + level +
-      '（方位角闭合差 ' + coef + '√n、全长相对闭合差 1/' + denom + '）';
-    if (cfg.adjMethod === 'rigorous') {
-      /* 严密平差结果自述：只陈述本表是什么、规范要求什么，不替审查方下结论 */
-      out.basis += ' · 本表为严密平差结果（间接平差 / 加权最小二乘，规范未规定具体算式；起算点与定向边按无误差基准；方位角与边长为平差后坐标反算值）';
-      if (cfg.normKey === 'GB50026-2020' && (level === '三等' || level === '四等' || level === '一级')) {
-        out.basis += '；GB 50026-2020 3.3.24 要求该等级采用严密平差';
+    var isUnori = !!cfg.unoriented;
+    var om = cfg.orientMode === 'start' ? 'start' : 'none';
+    if (isUnori) {
+      var modeTag = om === 'start' ? '无角度闭合检核 · 仅坐标闭合检核（单端定向，r=2）' : '无角度闭合检核 · 仅弦长检核（两端无定向，r=1）';
+      var algoTag = cfg.adjMethod === 'rigorous'
+        ? '本表为严密平差结果（间接平差 / 加权最小二乘，r=' + (om === 'start' ? '2' : '1') + '；起算点与已有定向边按无误差基准；方位角与边长为平差后坐标反算值）'
+        : (om === 'start'
+            ? '本表为近似平差结果（单向定向 Bowditch 坐标增量按边长比例分配' + (cfg.backCalc ? '；成果表方位角和边长为平差后坐标反算值' : '') + '）'
+            : '本表为近似平差结果（Helmert 四参数平面相似变换 / 弦长比缩放，保持观测夹角不变' + (cfg.backCalc ? '；成果表方位角和边长为平差后坐标反算值' : '') + '）');
+      out.basis = '依据：【' + modeTag + '】' + algoTag +
+        '；GB 50026-2020 5.2.9 / CJJ/T 8-2011 9.7.8-3 / GB/T 50308-2017 8.2.11-4、8.3.11（三本规范均无专用闭合差限值与分配算式；下方全长相对闭合差 1/' + denom + ' 仅借用 ' + tpl.name + ' ' + tpl.table + ' ' + level + ' 附合导线限值作参考，不代表角度合格）';
+    } else {
+      out.basis = '依据：' + tpl.name + ' ' + tpl.table + ' ' + level +
+        '（方位角闭合差 ' + coef + '√n、全长相对闭合差 1/' + denom + '）';
+      if (cfg.adjMethod === 'rigorous') {
+        /* 严密平差结果自述：只陈述本表是什么、规范要求什么，不替审查方下结论 */
+        out.basis += ' · 本表为严密平差结果（间接平差 / 加权最小二乘，规范未规定具体算式；起算点与定向边按无误差基准；方位角与边长为平差后坐标反算值）';
+        if (cfg.normKey === 'GB50026-2020' && (level === '三等' || level === '四等' || level === '一级')) {
+          out.basis += '；GB 50026-2020 3.3.24 要求该等级采用严密平差';
+        } else if (cfg.normKey === 'CJJT8-2011' && (level === '三等' || level === '四等')) {
+          out.basis += '；CJJ/T 8-2011 4.6.8 要求三、四等网采用严密平差';
+        } else if (cfg.normKey === 'GBT50308-2017' && level === '三等') {
+          out.basis += '；GB/T 50308-2017 3.3.13 要求该等级采用严密平差';
+        }
+      } else if (cfg.normKey === 'GB50026-2020') {
+        if (level === '三等' || level === '四等' || level === '一级') {
+          out.basis += ' · 本表为近似平差结果；GB 50026-2020 3.3.24 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
+        } else if (level === '二级' || level === '三级') {
+          out.basis += ' · 简化平差：GB 50026-2020 3.3.24 要求成果表方位角和边长采用坐标反算值；' +
+            (cfg.backCalc ? '本表方位角和边长为平差后坐标反算值' : '本表方位角和边长为推算值，未作坐标反算');
+        }
       } else if (cfg.normKey === 'CJJT8-2011' && (level === '三等' || level === '四等')) {
-        out.basis += '；CJJ/T 8-2011 4.6.8 要求三、四等网采用严密平差';
+        out.basis += ' · 本表为近似平差结果；CJJ/T 8-2011 4.6.8 要求三、四等网采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
       } else if (cfg.normKey === 'GBT50308-2017' && level === '三等') {
-        out.basis += '；GB/T 50308-2017 3.3.13 要求该等级采用严密平差';
+        out.basis += ' · 本表为近似平差结果；GB/T 50308-2017 3.3.13 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
       }
-    } else if (cfg.normKey === 'GB50026-2020') {
-      if (level === '三等' || level === '四等' || level === '一级') {
-        out.basis += ' · 本表为近似平差结果；GB 50026-2020 3.3.24 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
-      } else if (level === '二级' || level === '三级') {
-        out.basis += ' · 简化平差：GB 50026-2020 3.3.24 要求成果表方位角和边长采用坐标反算值；' +
-          (cfg.backCalc ? '本表方位角和边长为平差后坐标反算值' : '本表方位角和边长为推算值，未作坐标反算');
-      }
-    } else if (cfg.normKey === 'CJJT8-2011' && (level === '三等' || level === '四等')) {
-      out.basis += ' · 本表为近似平差结果；CJJ/T 8-2011 4.6.8 要求三、四等网采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
-    } else if (cfg.normKey === 'GBT50308-2017' && level === '三等') {
-      out.basis += ' · 本表为近似平差结果；GB/T 50308-2017 3.3.13 要求该等级采用严密平差，本表仅供估算与校核，正式成果须经严密平差另行出具';
     }
     if (out.changed.length) out.basis += ' · 改规范值 ' + out.changed.length + ' 项：' + out.changed.join('、');
     if (out.invalid.length) out.items.push({ level: 'err', text: out.invalid.join('；') });
 
     var n = cfg.n || 0;
+    var eCnt = cfg.edgeCount || n;
     var Wsec = Math.abs(cfg.WbetaSec || 0);
     var f = cfg.f || 0;
     var total = cfg.totalDist || 0;
 
-    if (!n) {
+    if (isUnori) {
+      out.items.push({
+        level: 'warn',
+        text: '角度闭合差：无检核条件（无角度闭合检核，缺失已知定向边，直伸无定向内业无法发现测角粗差；GB 50026-2020 5.2.9 建议有条件时用卫星定位增设已知方向）'
+      });
+      if (!eCnt || !(total > 0)) {
+        out.items.push({ level: 'info', text: '还没有完整无定向/单端定向观测，无从对照限差。' });
+      } else {
+        var kStrU = f > 1e-12 ? '1/' + Math.floor(total / f) : '0（严格闭合）';
+        if (f <= 1e-12) {
+          out.items.push({ level: 'ok', text: '全长闭合差 0 m，相对闭合差 0（借用 ' + level + ' 附合限值参考，不代表角度合格）' });
+        } else {
+          out.items.push({
+            level: (total / f) >= denom - 1e-6 ? 'ok' : 'err',
+            text: '全长闭合差 ' + fmtFixed(f, 4) + ' m，相对闭合差 ' + kStrU + ' / 参考 1/' + denom + '（借用 ' + level + ' 附合导线限值参考，不代表角度合格）'
+          });
+        }
+        out.items.push({
+          level: total <= lenKm * 1000 + 1e-6 ? 'ok' : 'err',
+          text: '导线全长 ' + fmtFixed(total, 1) + ' m / 参考上限 ' + fmtFixed(lenKm * 1000, 0) + ' m'
+        });
+        if (eCnt >= 2) {
+          out.items.push({
+            level: 'info',
+            text: '平均边长 ' + fmtFixed(total / eCnt, 1) + ' m（表中参考值 ' + lv.avgSide + ' m' + (/CJJ/.test(tpl.name) ? '，为上限（≤）' : '；该值未明确为上限，仅作参考') + '）'
+          });
+        }
+      }
+    } else if (!n) {
       out.items.push({ level: 'info', text: '还没有完整闭合环，无从对照限差。' });
     } else {
       var allow = coef * Math.sqrt(n);
@@ -2653,7 +2713,6 @@ function computeConnectingTraverse(cfg) {
     };
   }
 
-  /* 附合导线严密平差入口（间接平差，起终点与起终方位角固定） */
   function computeConnectingRigorous(cfg) {
     if (!cfg || typeof cfg !== 'object') {
       return {
@@ -2912,6 +2971,477 @@ function computeConnectingTraverse(cfg) {
     };
   }
 
+  /* ===== 无定向导线 / 单端定向附合导线核心（orientMode: 'none' r=1 / 'start' r=2） ===== */
+  function computeUnorientedTraverse(cfg) {
+    if (cfg && typeof cfg === 'object' && cfg.adjMethod === 'rigorous') return computeUnorientedRigorous(cfg);
+    var isArray = function (v) { return Object.prototype.toString.call(v) === '[object Array]'; };
+    var isBlank = function (v) { if (v === null || v === undefined) return true; if (typeof v === 'string') return v.replace(/^\s+|\s+$/g, '') === ''; return false; };
+    function makeEmptyRow(rawRow) {
+      return {
+        id: rawRow && rawRow.id !== null && rawRow.id !== undefined ? String(rawRow.id) : '',
+        beta: null, vBeta: null, betaAdj: null, alpha: null, dist: null, slopeDist: null, vRaw: '',
+        dx: null, vdx: null, dxAdj: null, dy: null, vdy: null, dyAdj: null,
+        x: null, y: null, bad: false, pending: false, msg: ''
+      };
+    }
+    function appendMsg(rowObj, text) { rowObj.msg = rowObj.msg ? rowObj.msg + '；' + text : text; }
+
+    var om = (cfg && cfg.orientMode != null && cfg.orientMode !== '') ? String(cfg.orientMode) : 'none';
+    var res = {
+      ok: false, type: 'unoriented', orientMode: om, adjMethod: 'approx',
+      rows: [], sumD: null, totalDist: null, startX: null, startY: null, endX: null, endY: null,
+      fx: null, fy: null, f: null, K: null, wBeta: null, WbetaSec: null, wBetaAfter: null,
+      angleCount: 0, edgeCount: 0, dof: om === 'start' ? 2 : 1,
+      theta: null, kScale: null, Lprime: null, Lac: null,
+      methodNote: om === 'start'
+        ? '单向定向附合导线近似平差（无角度闭合检核，按边长比例 Bowditch 分配二维坐标闭合差；三本规范均无专用限值与算式）'
+        : '无定向导线近似平差（无角度闭合检核，采用 Helmert 四参数平面相似变换/弦长比缩放，保持观测夹角不变；三本规范均无专用限值与算式）',
+      errors: [], warnings: []
+    };
+    if (!cfg || typeof cfg !== 'object') { res.errors.push({ row: -1, text: '配置对象 cfg 无效' }); return res; }
+    if (om !== 'none' && om !== 'start') {
+      res.errors.push({ row: -1, text: 'orientMode 仅支持 none（两端无定向）或 start（仅起点定向）' });
+      return res;
+    }
+    var x0 = numStrict(cfg.x0), y0 = numStrict(cfg.y0);
+    var endX = numStrict(cfg.endX), endY = numStrict(cfg.endY);
+    var alpha01Raw = om === 'start' ? numStrict(cfg.alpha01) : NaN;
+    var angleType = cfg.angleType || 'left';
+    var distType = cfg.distType || 'horizontal';
+    if (distType === 'horiz') distType = 'horizontal';
+    if (!isFinite(x0) || !isFinite(y0)) res.errors.push({ row: -1, text: '起始已知点坐标 x0 / y0 无效' });
+    if (!isFinite(endX) || !isFinite(endY)) res.errors.push({ row: -1, text: '终止已知点坐标 endX / endY 无效' });
+    if (om === 'start' && !isFinite(alpha01Raw)) res.errors.push({ row: -1, text: '单端定向模式必须填写有效的起始定向边方位角 alpha01' });
+    if (angleType !== 'left' && angleType !== 'right') res.errors.push({ row: -1, text: 'angleType 必须为 left 或 right' });
+    if (distType !== 'horizontal' && distType !== 'slope') res.errors.push({ row: -1, text: 'distType 必须为 horizontal（或 horiz）或 slope' });
+    if (cfg.vangleType != null && cfg.vangleType !== 'vangle' && cfg.vangleType !== 'zenith') res.errors.push({ row: -1, text: 'vangleType 必须为 vangle 或 zenith' });
+    var inputRows = isArray(cfg.rows) ? cfg.rows : null;
+    if (!inputRows) { res.errors.push({ row: -1, text: 'rows 必须为数组' }); return res; }
+
+    var i, activeIndices = [];
+    for (i = 0; i < inputRows.length; i++) {
+      var raw = inputRows[i];
+      var rowOut = makeEmptyRow(raw);
+      res.rows.push(rowOut);
+      if (!raw || typeof raw !== 'object') {
+        rowOut.bad = true; rowOut.msg = '行对象无效';
+        res.errors.push({ row: i, text: '第 ' + (i + 1) + ' 行对象无效' });
+        continue;
+      }
+      var allBlank = isBlank(raw.id) && isBlank(raw.beta) && isBlank(raw.dist) && isBlank(raw.vangle);
+      if (raw.incomplete === true || allBlank) {
+        rowOut.pending = true; rowOut.msg = raw.incomplete === true ? '未完成行，已跳过' : '空行，已跳过';
+        continue;
+      }
+      activeIndices.push(i);
+    }
+
+    var m = activeIndices.length;
+    res.edgeCount = m;
+    res.angleCount = om === 'none' ? Math.max(0, m - 1) : m;
+    var lastActive = m ? activeIndices[m - 1] : -1;
+    for (i = 0; i < inputRows.length; i++) {
+      if (activeIndices.indexOf(i) >= 0) continue;
+      if (i < lastActive) res.errors.push({ row: i, text: '第 ' + (i + 1) + ' 行是空行/未完成行，但后面还有数据（会把相邻两点硬连起来）' });
+    }
+    if (om === 'none' && m < 2) {
+      res.errors.push({ row: -1, text: '无定向导线至少需要 2 条边（1 个中间转折点），当前为 ' + m });
+      return res;
+    }
+    if (om === 'start' && m < 1) {
+      res.errors.push({ row: -1, text: '单向定向附合导线至少需要 1 条边，当前为 ' + m });
+      return res;
+    }
+
+    var betas = [], dists = [];
+    for (i = 0; i < m; i++) {
+      var rowIdx = activeIndices[i], rawRow = inputRows[rowIdx], outRow = res.rows[rowIdx];
+      var isFirstNone = (om === 'none' && i === 0);
+      if (isFirstNone) {
+        if (!isBlank(rawRow.beta)) {
+          res.warnings.push('无定向导线首站无已知方向，第 ' + (rowIdx + 1) + ' 行转折角已忽略');
+        }
+        outRow.beta = null;
+        betas.push(null);
+      } else {
+        var betaVal = numStrict(rawRow.beta);
+        if (!isFinite(betaVal)) {
+          outRow.bad = true; appendMsg(outRow, '观测角 beta 缺失或非有限数值');
+          res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行观测角无效' });
+        } else if (betaVal < 0 || betaVal > 360) {
+          outRow.bad = true; appendMsg(outRow, '观测角 beta 必须在 0~360° 之间');
+          res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行观测角超出 0~360°' });
+        } else {
+          outRow.beta = betaVal;
+        }
+        betas.push(betaVal);
+      }
+
+      if (isBlank(rawRow.dist)) {
+        if (om === 'start' && i === m - 1 && !isBlank(rawRow.beta)) {
+          outRow.bad = true; appendMsg(outRow, '仅起点定向模式下终点无已知方向，末站不测连接角');
+          res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行缺少边长：仅起点定向模式下终点无已知方向，末站不测连接角（若两端均有已知方向请改选常规附合导线）' });
+        } else {
+          outRow.bad = true; appendMsg(outRow, '缺少出边距离');
+          res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行缺少 dist' });
+        }
+        dists.push(NaN);
+      } else {
+        var dRaw = numStrict(rawRow.dist);
+        if (!isFinite(dRaw) || dRaw <= 0) {
+          outRow.bad = true; appendMsg(outRow, '边长必须大于 0');
+          res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行边长无效' });
+          dists.push(NaN);
+        } else if (distType === 'slope') {
+          var vv = numStrict(rawRow.vangle);
+          if (cfg.vangleType === 'zenith') vv = 90 - vv;
+          if (!isFinite(vv) || Math.abs(vv) >= 89.99995) {
+            outRow.bad = true; appendMsg(outRow, '竖直角无效或接近 ±90°（改平后平距趋近 0）');
+            res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行竖直角无效或接近 ±90°' });
+            dists.push(NaN);
+          } else {
+            var hd = dRaw * Math.cos(vv * D2R);
+            if (!isFinite(hd) || hd <= 0) {
+              outRow.bad = true; appendMsg(outRow, '斜距改平后平距无效');
+              res.errors.push({ row: rowIdx, text: '第 ' + (rowIdx + 1) + ' 行改平后平距 <= 0' });
+              dists.push(NaN);
+            } else {
+              outRow.dist = hd; outRow.slopeDist = dRaw; outRow.vRaw = (rawRow.vRaw == null ? '' : String(rawRow.vRaw));
+              dists.push(hd);
+            }
+          }
+        } else {
+          outRow.dist = dRaw; outRow.slopeDist = null; outRow.vRaw = '';
+          dists.push(dRaw);
+        }
+      }
+    }
+    if (res.errors.length > 0) return res;
+
+    /* 平移计算：起点平移至原点，避免大坐标精度损失 */
+    var OX = x0, OY = y0;
+    var dXac = endX - OX, dYac = endY - OY;
+    var Lac = Math.hypot(dXac, dYac);
+    if (Lac < 1e-9) {
+      res.errors.push({
+        row: -1,
+        text: om === 'none'
+          ? '无定向导线起点与终点不能重合（重合请改用闭合导线并输入起始边方位角）'
+          : '单向定向附合导线起点与终点重合，请核对终点坐标或改用闭合导线'
+      });
+      return res;
+    }
+
+    var sgn = angleType === 'right' ? -1 : 1;
+    var sumD = 0;
+    for (i = 0; i < m; i++) sumD += dists[i];
+    var alphaEdge = new Array(m);
+    var dxRaw = new Array(m), dyRaw = new Array(m);
+    var vdxList = new Array(m), vdyList = new Array(m);
+    var fx, fy, f, K;
+
+    if (om === 'none') {
+      /* 假定坐标系推算（首边方位角 0°）→ Helmert 四参数相似变换（旋转 θ + 尺度 k = Lac / L'） */
+      var alphaPrime = new Array(m);
+      alphaPrime[0] = 0;
+      for (i = 1; i < m; i++) {
+        alphaPrime[i] = norm360(norm360(alphaPrime[i - 1] + 180) + sgn * betas[i]);
+      }
+      var xm = 0, ym = 0;
+      for (i = 0; i < m; i++) {
+        xm += dists[i] * Math.cos(alphaPrime[i] * D2R);
+        ym += dists[i] * Math.sin(alphaPrime[i] * D2R);
+      }
+      var Lprime = Math.hypot(xm, ym);
+      if (!isFinite(Lprime) || Lprime < 1e-9) {
+        res.errors.push({ row: -1, text: '观测折线推算首尾距离趋近于 0，无法定出旋转方向' });
+        return res;
+      }
+      var alphaACPrime = norm360(Math.atan2(ym, xm) * R2D);
+      var alphaAC = norm360(Math.atan2(dYac, dXac) * R2D);
+      var theta = norm360(alphaAC - alphaACPrime);
+      var kScale = Lac / Lprime;
+      var fS = Lprime - Lac;
+      fx = fS * Math.cos(alphaAC * D2R);
+      fy = fS * Math.sin(alphaAC * D2R);
+      f = Math.abs(fS);
+      K = sumD > 0 ? f / sumD : 0;
+
+      for (i = 0; i < m; i++) {
+        alphaEdge[i] = norm360(alphaPrime[i] + theta);
+        dxRaw[i] = dists[i] * Math.cos(alphaEdge[i] * D2R);
+        dyRaw[i] = dists[i] * Math.sin(alphaEdge[i] * D2R);
+        vdxList[i] = (kScale - 1) * dxRaw[i];
+        vdyList[i] = (kScale - 1) * dyRaw[i];
+      }
+      res.theta = theta;
+      res.kScale = kScale;
+      res.Lprime = Lprime;
+      res.Lac = Lac;
+    } else {
+      /* 仅起点定向：正向推算方位角 + Bowditch 按边长比例配赋二维坐标闭合差 */
+      var curBack = norm360(alpha01Raw);
+      var sumDx = 0, sumDy = 0;
+      for (i = 0; i < m; i++) {
+        alphaEdge[i] = sgn === 1 ? norm360(curBack + betas[i]) : norm360(curBack - betas[i]);
+        curBack = norm360(alphaEdge[i] + 180);
+        dxRaw[i] = dists[i] * Math.cos(alphaEdge[i] * D2R);
+        dyRaw[i] = dists[i] * Math.sin(alphaEdge[i] * D2R);
+        sumDx += dxRaw[i];
+        sumDy += dyRaw[i];
+      }
+      fx = sumDx - dXac;
+      fy = sumDy - dYac;
+      f = Math.hypot(fx, fy);
+      K = sumD > 0 ? f / sumD : 0;
+      if (f > 0.2 * sumD) {
+        res.warnings.push('坐标闭合差异常巨大（f = ' + fmtFixed(f, 4) + ' m），请检查起始定向边方位角是否填反了 180°（应填「起点 → 后视点」）、左右角是否选反或起终点坐标填错');
+      }
+      for (i = 0; i < m; i++) {
+        var ratio = dists[i] / sumD;
+        vdxList[i] = -fx * ratio;
+        vdyList[i] = -fy * ratio;
+      }
+      res.Lac = Lac;
+    }
+
+    var curX = 0, curY = 0;
+    for (i = 0; i < m; i++) {
+      var tr = res.rows[activeIndices[i]];
+      var dxA = dxRaw[i] + vdxList[i];
+      var dyA = dyRaw[i] + vdyList[i];
+      tr.vBeta = null;
+      tr.betaAdj = null;
+      tr.alpha = alphaEdge[i];
+      tr.dx = dxRaw[i];
+      tr.vdx = vdxList[i];
+      tr.dxAdj = dxA;
+      tr.dy = dyRaw[i];
+      tr.vdy = vdyList[i];
+      tr.dyAdj = dyA;
+      tr.x = curX + OX;
+      tr.y = curY + OY;
+      if (cfg.backCalc) {
+        tr.distBack = Math.hypot(dxA, dyA);
+        tr.alphaBack = norm360(Math.atan2(dyA, dxA) * R2D);
+      }
+      curX += dxA;
+      curY += dyA;
+    }
+    if (cfg.backCalc) res.backCalc = true;
+
+    res.ok = true;
+    res.sumD = sumD;
+    res.totalDist = sumD;
+    res.startX = OX;
+    res.startY = OY;
+    res.endX = curX + OX;
+    res.endY = curY + OY;
+    res.fx = fx;
+    res.fy = fy;
+    res.f = f;
+    res.K = K;
+    return res;
+  }
+
+  /* 无定向 / 单端定向附合导线严密平差入口（r=1 / r=2 间接平差，复用 solveTraverseLS） */
+  function computeUnorientedRigorous(cfg) {
+    var om = (cfg && cfg.orientMode != null && cfg.orientMode !== '') ? String(cfg.orientMode) : 'none';
+    var rigNote = om === 'start'
+      ? '单向定向附合导线严密平差（间接平差 / 加权最小二乘，r=2；无角度闭合检核；自由度极小，精度评定须以先验 mP 为主）'
+      : '无定向导线严密平差（间接平差 / 加权最小二乘，r=1；无角度闭合检核；自由度极小，精度评定须以先验 mP 为主）';
+    function failUnori(errs, base) {
+      return {
+        ok: false, type: 'unoriented', orientMode: om, adjMethod: 'rigorous', methodNote: rigNote,
+        rows: [], sumD: base ? base.sumD : null, totalDist: base ? base.totalDist : null,
+        startX: base ? base.startX : null, startY: base ? base.startY : null,
+        endX: base ? base.endX : null, endY: base ? base.endY : null,
+        fx: base ? base.fx : null, fy: base ? base.fy : null, f: base ? base.f : null, K: base ? base.K : null,
+        wBeta: null, WbetaSec: null, wBetaAfter: null,
+        angleCount: base ? base.angleCount : 0, edgeCount: base ? base.edgeCount : 0,
+        dof: om === 'start' ? 2 : 1, rigorous: null,
+        errors: errs, warnings: base && base.warnings ? base.warnings.slice() : []
+      };
+    }
+    if (!cfg || typeof cfg !== 'object') return failUnori([{ row: -1, text: '配置对象 cfg 无效' }], null);
+
+    var approxCfg = {};
+    for (var k in cfg) {
+      if (Object.prototype.hasOwnProperty.call(cfg, k)) approxCfg[k] = cfg[k];
+    }
+    approxCfg.adjMethod = 'approx';
+    if (approxCfg.distType === undefined || approxCfg.distType === null || approxCfg.distType === '') {
+      approxCfg.distType = 'horizontal';
+    }
+    var approx = computeUnorientedTraverse(approxCfg);
+    if (!approx.ok) return failUnori(approx.errors, approx);
+
+    var activeIdx = [];
+    var i;
+    for (i = 0; i < approx.rows.length; i++) {
+      if (!approx.rows[i].pending) activeIdx.push(i);
+    }
+    var m = activeIdx.length;
+    if (m < 2) {
+      return failUnori([{ row: -1, text: '无待定点，无需平差（严密平差至少需要 2 条边 / 1 个中间待定点，当前 ' + m + ' 边）' }], approx);
+    }
+
+    var prior = resolveRigorousPrior(cfg);
+    if (!prior.ok) return failUnori([{ row: -1, text: prior.msg }], approx);
+
+    var x0 = numStrict(cfg.x0), y0 = numStrict(cfg.y0);
+    var endX = numStrict(cfg.endX), endY = numStrict(cfg.endY);
+    var alpha01 = om === 'start' ? norm360(numStrict(cfg.alpha01)) : NaN;
+    var sgn = cfg.angleType === 'right' ? -1 : 1;
+
+    /* 点阵：pts0[0]=起点固定, pts0[1..m-1]=待定中间点(初值取近似解), pts0[m]=终点固定 */
+    var nPts = m + 1;
+    var pts0 = new Array(nPts);
+    var fixedMask = new Array(nPts);
+    var ids = new Array(nPts);
+    for (i = 0; i < m; i++) {
+      var ar = approx.rows[activeIdx[i]];
+      ids[i] = ar.id;
+      if (i === 0) {
+        pts0[0] = { x: x0, y: y0 };
+        fixedMask[0] = true;
+      } else {
+        pts0[i] = { x: ar.x, y: ar.y };
+        fixedMask[i] = false;
+      }
+    }
+    pts0[m] = { x: endX, y: endY };
+    fixedMask[m] = true;
+    ids[m] = '终点';
+
+    /* 角度观测：none 为 m-1 个中间站角；start 为 m 个角（含起点连接角） */
+    var angleObs = [];
+    if (om === 'start') {
+      angleObs.push({
+        at: 0, back: -1, fwd: 1,
+        backAzFixed: alpha01, fwdAzFixed: null,
+        sign: sgn, obsDeg: approx.rows[activeIdx[0]].beta, sigmaSec: prior.mBeta
+      });
+    }
+    for (i = 1; i < m; i++) {
+      angleObs.push({
+        at: i, back: i - 1, fwd: i + 1,
+        backAzFixed: null, fwdAzFixed: null,
+        sign: sgn, obsDeg: approx.rows[activeIdx[i]].beta, sigmaSec: prior.mBeta
+      });
+    }
+
+    var distObs = new Array(m);
+    var edgePairs = new Array(m);
+    for (i = 0; i < m; i++) {
+      var S = approx.rows[activeIdx[i]].dist;
+      var mSi = (prior.mSa + prior.mSb * S / 1000) / 1000;
+      if (!isFinite(mSi) || mSi <= 0) {
+        return failUnori([{ row: activeIdx[i], text: '第 ' + (activeIdx[i] + 1) + ' 边测距先验中误差无效' }], approx);
+      }
+      distObs[i] = { from: i, to: i + 1, obsDist: S, sigmaM: mSi };
+      edgePairs[i] = { from: i, to: i + 1 };
+    }
+
+    var ls = solveTraverseLS({
+      pts: pts0,
+      fixedMask: fixedMask,
+      u1Dir: null,
+      angleObs: angleObs,
+      distObs: distObs,
+      maxIter: cfg.maxIter != null ? cfg.maxIter : 15,
+      tol: cfg.tol != null ? cfg.tol : 1e-9
+    });
+    if (!ls.ok) return failUnori(ls.errors, approx);
+
+    var hatPts = ls.pts;
+    var prec = evalRigorousPrecision(ls, ids, edgePairs, hatPts);
+    var outRows = new Array(approx.rows.length);
+    for (i = 0; i < approx.rows.length; i++) {
+      var orig = approx.rows[i];
+      outRows[i] = {
+        id: orig.id, beta: orig.beta, vBeta: null, betaAdj: null,
+        alpha: null, alphaAdj: null, dist: orig.dist, distAdj: null, vDist: null,
+        slopeDist: orig.slopeDist, vRaw: orig.vRaw,
+        dx: null, vdx: null, dxAdj: null, dy: null, vdy: null, dyAdj: null,
+        x: null, y: null, bad: orig.bad, pending: orig.pending, msg: orig.msg
+      };
+    }
+
+    for (i = 0; i < m; i++) {
+      var rowIdx = activeIdx[i];
+      var src = approx.rows[rowIdx];
+      var dst = outRows[rowIdx];
+      if (om === 'start') {
+        dst.vBeta = ls.vAngSec[i];
+        dst.betaAdj = src.beta + dst.vBeta / 3600;
+      } else if (i >= 1) {
+        dst.vBeta = ls.vAngSec[i - 1];
+        dst.betaAdj = src.beta + dst.vBeta / 3600;
+      } else {
+        dst.vBeta = null;
+        dst.betaAdj = null;
+      }
+      dst.x = hatPts[i].x;
+      dst.y = hatPts[i].y;
+      var dxAdj = hatPts[i + 1].x - hatPts[i].x;
+      var dyAdj = hatPts[i + 1].y - hatPts[i].y;
+      var distAdj = Math.hypot(dxAdj, dyAdj);
+      var alphaAdj = norm360(Math.atan2(dyAdj, dxAdj) * R2D);
+      dst.alpha = alphaAdj;
+      dst.alphaAdj = alphaAdj;
+      dst.distAdj = distAdj;
+      dst.vDist = ls.vDistM[i];
+      dst.dx = src.dx;
+      dst.dy = src.dy;
+      dst.vdx = dxAdj - src.dx;
+      dst.vdy = dyAdj - src.dy;
+      dst.dxAdj = dxAdj;
+      dst.dyAdj = dyAdj;
+    }
+
+    return {
+      ok: true,
+      type: 'unoriented',
+      orientMode: om,
+      adjMethod: 'rigorous',
+      methodNote: rigNote,
+      rows: outRows,
+      sumD: approx.sumD,
+      totalDist: approx.sumD,
+      startX: x0,
+      startY: y0,
+      endX: hatPts[m].x,
+      endY: hatPts[m].y,
+      fx: approx.fx,
+      fy: approx.fy,
+      f: approx.f,
+      K: approx.K,
+      Kdenom: approx.f > 0 ? approx.sumD / approx.f : null,
+      wBeta: null,
+      WbetaSec: null,
+      wBetaAfter: null,
+      angleCount: approx.angleCount,
+      edgeCount: approx.edgeCount,
+      dof: ls.r,
+      theta: approx.theta,
+      kScale: approx.kScale,
+      Lprime: approx.Lprime,
+      Lac: approx.Lac,
+      errors: [],
+      warnings: approx.warnings.slice(),
+      rigorous: {
+        iter: ls.iter,
+        r: ls.r,
+        vtpv: ls.vtpv,
+        sigma0: ls.sigma0,
+        prior: { mBeta: prior.mBeta, mSa: prior.mSa, mSb: prior.mSb },
+        points: prec.points,
+        edges: prec.edges
+      }
+    };
+  }
+
   /* ---------- 导入解析（2026-12-02 加竖直角列） ----------
      纯函数：文本 / 二维数组 → {angle, dist, vangle}，不碰 DOM，可单独测试。
      竖直角只在「斜距」模式下参与改平，所以必须同时认出：
@@ -3001,14 +3531,16 @@ function computeConnectingTraverse(cfg) {
       if (!cells.length) continue;
       var firstCell = String(row2[0] == null ? '' : row2[0]).trim();
       /* 合计行与表底汇总区（闭合差 / 平差 / 改平 / 依据 / 起算）都不是观测数据 */
-      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注|单位权|先验|最弱点|精度|闭合检核|附合检核)/.test(firstCell)) continue;
+      if (/^(合\s*计|总\s*计|小\s*计|角度闭合差|全长|平差|改平|依据|起算|注|单位权|先验|最弱点|精度|闭合检核|附合检核|无角度检核警示)/.test(firstCell)) continue;
 
       var ang, dist, vangle = '', metaItem = null;
       if (headerIdx >= 0) {
         ang = cellText(row2[angCol]); dist = cellText(row2[distCol]);
         if (vCol >= 0) vangle = cellText(row2[vCol]);
         if (!ang && !dist) continue;
-        if (!/\d/.test(ang)) continue;   /* 角度列必须有数字；dist 允许空（附合终点站连接角） */
+        /* 角度列有数字，或无定向导线首行（角度为空、边长有数字）；dist 允许空（附合终点站连接角） */
+        if (ang && !/\d/.test(ang)) continue;
+        if (!ang && !/\d/.test(dist)) continue;
         /* 严密平差成果表回读（平距）：边长(m) 是平差后反算边长，原始观测 = 平差边长 − vS(mm)/1000；
            斜距列本就是原始观测（且会被优先选为 distCol），不做换算。 */
         if (vsCol >= 0 && !/斜距/.test(distColName) && dist !== '' && dist !== '—') {
@@ -3160,6 +3692,8 @@ function computeConnectingTraverse(cfg) {
     solveTraverseLS: solveTraverseLS,
     computeClosedRigorous: computeClosedRigorous,
     computeConnectingRigorous: computeConnectingRigorous,
+    computeUnorientedTraverse: computeUnorientedTraverse,
+    computeUnorientedRigorous: computeUnorientedRigorous,
     CLOSED_NORMS: CLOSED_NORMS,
     CLOSED_LEVELS: CLOSED_LEVELS,
     wrap180: wrap180,
@@ -3182,8 +3716,11 @@ function computeConnectingTraverse(cfg) {
   function $(id) { return document.getElementById(id); }
 
   var el = {
-    x0: $('x0'), y0: $('y0'), a0: $('a0'), travType: $('travType'),
-    endX: $('endX'), endY: $('endY'), endA0: $('endA0'), connBox: $('connBox'), connHint: $('connHint'),
+    x0: $('x0'), y0: $('y0'), a0: $('a0'), a0Fld: $('a0Fld'), travType: $('travType'),
+    orientMode: $('orientMode'), orientModeFld: $('orientModeFld'),
+    endX: $('endX'), endY: $('endY'), endA0: $('endA0'), endA0Fld: $('endA0Fld'),
+    connBox: $('connBox'), connHint: $('connHint'), unorientedHint: $('unorientedHint'),
+    unorientedWarn: $('unorientedWarn'), azBox: $('azBox'),
     angMode: $('angMode'), angleType: $('angleType'), distType: $('distType'),
     vtype: $('vtype'), azMode: $('azMode'), thAngle: $('thAngle'), show6: $('show6'),
     importBtn: $('importBtn'), importFile: $('importFile'), saveProject: $('saveProject'),
@@ -3489,12 +4026,15 @@ function computeConnectingTraverse(cfg) {
   /* ---------- 观测表渲染（只在增删行时全量重建） ---------- */
   function renderObs(focusIdx) {
     var h = '';
+    var unoriNone = isUnoriented() && orientModeSel() === 'none';
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
+      var disAng = unoriNone && i === 0;
       h += '<tr data-i="' + i + '">'
         + '<td class="idx">' + (i + 1) + '</td>'
         + '<td><input data-f="id" value="' + esc(r.id) + '" autocomplete="off"></td>'
-        + '<td><input data-f="angle" value="' + esc(r.angle) + '" autocomplete="off" placeholder="' + anglePh() + '"></td>'
+        + '<td><input data-f="angle" value="' + esc(disAng ? '' : r.angle) + '" autocomplete="off"'
+        + (disAng ? ' disabled placeholder="起点无定向（免填）"' : ' placeholder="' + anglePh() + '"') + '></td>'
         + '<td><input data-f="dist" value="' + esc(r.dist) + '" autocomplete="off" inputmode="decimal" placeholder="m"></td>'
         + '<td class="only-slope"><input data-f="zenith" value="' + esc(r.zenith) + '" autocomplete="off" placeholder="' + (el.vtype.value === 'zenith' ? '天顶距' : '±竖直角') + '"></td>'
         + '<td class="mid"><button class="btn del" data-act="del" type="button" title="删除这一行">✕</button></td>'
@@ -3546,15 +4086,18 @@ function computeConnectingTraverse(cfg) {
       if (String(rows[z].angle).trim() || String(rows[z].dist).trim()) lastFilled = z;
     }
 
+    var unori = isUnoriented();
+    var om = orientModeSel();
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
-      var rawA = String(r.angle).trim();
+      var rawA = (unori && om === 'none' && i === 0) ? '' : String(r.angle).trim();
       var rawD = String(r.dist).trim();
       if (!rawA && !rawD) {                  /* 空行：中间空行要告警，末尾空行跳过 */
         if (i < lastFilled) gapRows.push(i);
         continue;
       }
-      var bp = C.parseAngle(rawA, mode);
+      var needAngle = !(unori && om === 'none' && i === 0);
+      var bp = needAngle ? C.parseAngle(rawA, mode) : { ok: true, deg: null };
       var dist = num(rawD);
       var rawV = String(r.zenith).trim();
       var vp = slope ? C.parseAngle(rawV, mode) : { ok: true, deg: 0 };
@@ -3563,16 +4106,18 @@ function computeConnectingTraverse(cfg) {
       if (slope && el.vtype.value === 'zenith' && isFinite(vDeg)) vDeg = 90 - vDeg;
 
       var needDist = !(isConnecting() && i === lastFilled);   /* 附合：末站只测连接角，不量边 */
-      var angErr = rawA !== '' && !bp.ok;
+      /* 单端定向误填常规附合末站（有角无边）：不标成 pending，放给核心输出友好错误提示 */
+      var startMisLast = unori && om === 'start' && i === lastFilled && rawA !== '' && rawD === '';
+      var angErr = needAngle && rawA !== '' && !bp.ok;
       var distErr = needDist && rawD !== '' && (!isFinite(dist) || dist <= 0);
       var vErr = needDist && slope && rawV !== '' && !vp.ok;
       var hasErr = angErr || distErr || vErr;
-      var incomplete = !hasErr && (rawA === '' || (needDist && rawD === '') || (needDist && slope && rawV === ''));
+      var incomplete = !hasErr && !startMisLast && ((needAngle && rawA === '') || (needDist && rawD === '') || (needDist && slope && rawV === ''));
 
       cfgRows.push({
         id: r.id,
-        beta: bp.ok ? bp.deg : NaN,
-        dist: needDist ? dist : null,
+        beta: needAngle ? (bp.ok ? bp.deg : NaN) : null,
+        dist: (needDist && rawD !== '') ? dist : null,
         vangle: vDeg,
         vRaw: rawV,          /* 原样带上竖直读数，导出结果表要用 */
         incomplete: incomplete,
@@ -3605,14 +4150,15 @@ function computeConnectingTraverse(cfg) {
       var pendRows = [];
       for (var pz = 0; pz < cfgRows.length; pz++) if (cfgRows[pz].incomplete) pendRows.push(rowMap[pz]);
       if (pendRows.length) {
+        var loopName = isClosed() ? '闭合导线' : (isConnecting() ? '附合导线' : '无定向/单端定向导线');
         lastRes = null;
         renderResHead();
         el.resBody.innerHTML = '<tr><td colspan="' + loopCols() + '" style="color:#8a6200;text-align:center;padding:14px">'
-          + (isClosed() ? '闭合导线' : '附合导线') + '要整环填完才能平差：第 ' + pendRows.map(function (n) { return n + 1; }).join('、') + ' 行还没填完</td></tr>';
+          + loopName + '要整环填完才能平差：第 ' + pendRows.map(function (n) { return n + 1; }).join('、') + ' 行还没填完</td></tr>';
         el.sumLen.textContent = '—'; el.sumX.textContent = '—';
         el.sumY.textContent = '—'; el.sumN.textContent = '—';
         el.sumWb.textContent = '—'; el.sumF.textContent = '—'; el.sumK.textContent = '—';
-        setMsg('warn', (isClosed() ? '闭合导线' : '附合导线') + '要整环填完才能平差（黄色行还没填完整）');
+        setMsg('warn', loopName + '要整环填完才能平差（黄色行还没填完整）');
         markRows([], pendRows);
         resetErrPanel();
         if (el.errBox) el.errBox.hidden = true;
@@ -3622,7 +4168,20 @@ function computeConnectingTraverse(cfg) {
     }
 
     var res;
-    if (isConnecting()) {
+    if (isUnoriented()) {
+      res = C.computeUnorientedTraverse({
+        orientMode: om,
+        x0: num(el.x0.value), y0: num(el.y0.value),
+        alpha01: om === 'start' ? C.parseAngle(el.a0.value, mode).deg : null,
+        endX: num(el.endX.value), endY: num(el.endY.value),
+        angleType: el.angleType.value,
+        distType: el.distType.value === 'slope' ? 'slope' : 'horizontal',
+        adjMethod: rig ? 'rigorous' : 'approx',
+        backCalc: backCalcOn,
+        mBeta: num(el.mb.value), mSa: num(el.ms.value), mSb: num(el.mppm.value),
+        rows: cfgRows
+      });
+    } else if (isConnecting()) {
       res = C.computeConnectingTraverse({
         x0: num(el.x0.value), y0: num(el.y0.value),
         alpha01: C.parseAngle(el.a0.value, mode).deg,
@@ -3682,7 +4241,7 @@ function computeConnectingTraverse(cfg) {
           var o = res.rows[c];
           h += '<tr>'
             + '<td>' + esc(o.id) + '</td>'
-            + '<td class="num">' + C.fmtDMS(o.beta) + '</td>'
+            + '<td class="num">' + (o.beta == null ? '—' : C.fmtDMS(o.beta)) + '</td>'
             + '<td class="num">' + fmtSigned(o.vBeta, 1) + '</td>'
             + '<td class="num">' + C.fmtDMS(backData && o.alphaBack != null ? o.alphaBack : o.alpha) + '</td>'
             + '<td class="num">' + fx(rigData ? o.distAdj : (backData && o.distBack != null ? o.distBack : o.dist)) + '</td>'
@@ -3746,7 +4305,7 @@ function computeConnectingTraverse(cfg) {
       el.sumX.textContent = closedOk ? fx(res.endX) : '—';
       el.sumY.textContent = closedOk ? fx(res.endY) : '—';
       el.sumN.textContent = closedOk ? res.rows.length + ' 点' : '—';
-      el.sumWb.textContent = closedOk ? fmtSigned(res.WbetaSec, 1) + '″' : '—';
+      el.sumWb.textContent = closedOk ? (isUnoriented() ? '—（无角度检核）' : fmtSigned(res.WbetaSec, 1) + '″') : '—';
       el.sumF.textContent = closedOk ? fx(res.f, 4) + ' m' : '—';
       el.sumK.textContent = closedOk ? (res.f > 1e-12 ? '1/' + Math.floor(res.totalDist / res.f) : '0（闭合）') : '—';
       el.wbItem.hidden = false; el.fItem.hidden = false; el.kItem.hidden = false;
@@ -3791,6 +4350,13 @@ function computeConnectingTraverse(cfg) {
     }
     else if (pendIdx.length) setMsg('warn', '还有 ' + pendIdx.length + ' 行没填完整（黄色），后面几行等它填完再算');
     else if (!res.ok) setMsg('warn', '有数据不完整，请检查标红的行');
+    else if (isUnoriented()) {
+      var uWarnTxt = (res.warnings && res.warnings.length) ? '；⚠️ ' + res.warnings.join('；') : '';
+      setMsg(res.warnings && res.warnings.length ? 'warn' : 'ok',
+        (res.adjMethod === 'rigorous' ? '严密平差完成' : '平差完成') + '（无角度闭合检核）：' + res.rows.length + ' 边，导线总长 ' + fx(res.totalDist) +
+        ' m，角度闭合差 —（无角度闭合检核），全长闭合差 ' + fx(res.f, 4) + ' m' +
+        (res.adjMethod === 'rigorous' ? rigHeadline(res.rigorous) : '') + uWarnTxt);
+    }
     else if (isLoop()) setMsg('ok', (res.adjMethod === 'rigorous' ? '严密平差完成' : '平差完成') + '：' + res.rows.length + ' 点，导线总长 ' + fx(res.totalDist) +
       ' m，角度闭合差 ' + fmtSigned(res.WbetaSec, 1) + '″，全长闭合差 ' + fx(res.f, 4) + ' m' +
       (res.adjMethod === 'rigorous' ? rigHeadline(res.rigorous) : ''));
@@ -3905,7 +4471,10 @@ function computeConnectingTraverse(cfg) {
     if (el.errSummary) el.errSummary.textContent = '严密平差精度评定：单位权中误差 σ0 = ' + fmtOrDash(rr.sigma0, 3) + '，最弱点点位中误差 mP = ' + (wpt ? fmtOrDash(wpt.mP, 2) + ' mm（后验）' : '—');
     if (el.rigSummary) {
       el.rigSummary.hidden = false;
-      el.rigSummary.innerHTML = '<b>单位权中误差 σ0（验后）</b> = ' + fmtOrDash(rr.sigma0, 4) +
+      var unoriRigWarn = isUnoriented()
+        ? '<b style="color:var(--err)">⚠️ 无角度闭合检核 · 自由度 r = ' + rr.r + ' 极小</b>：验后 σ0 随机波动极大且不能反映角度粗差（直伸无定向尤为明显），精度评定请以 <b>mP 先验</b> 为准！<br>'
+        : '';
+      el.rigSummary.innerHTML = unoriRigWarn + '<b>单位权中误差 σ0（验后）</b> = ' + fmtOrDash(rr.sigma0, 4) +
         '（r = ' + rr.r + '，迭代 ' + rr.iter + ' 次，V<sup>T</sup>PV = ' + fmtOrDash(rr.vtpv, 3) + '）' +
         '<br><b>先验定权</b>：mβ = ' + fmtOrDash(pr.mBeta, 2) + '″；mS = (a + b·D/1000) mm，a = ' + fmtOrDash(pr.mSa, 2) + ' mm，b = ' + fmtOrDash(pr.mSb, 2) + ' ppm' +
         '<br>点位列 mX / mY / mP / E / F 取 μ = σ0（后验）；mP 先验按 μ = 1 计，仅供对照（r = ' + rr.r + ' 很小，验后方差随机波动大）。起算点与定向边按无误差固定基准处理，m0 不参与。' +
@@ -3935,42 +4504,70 @@ function computeConnectingTraverse(cfg) {
   /* ---- 导线类型 ---- */
   function isClosed() { return el.travType && el.travType.value === 'closed'; }
   function isConnecting() { return el.travType && el.travType.value === 'connecting'; }
-  function isLoop() { return isClosed() || isConnecting(); }
+  function isUnoriented() { return el.travType && el.travType.value === 'unoriented'; }
+  function orientModeSel() { return (el.orientMode && el.orientMode.value === 'start') ? 'start' : 'none'; }
+  function isLoop() { return isClosed() || isConnecting() || isUnoriented(); }
   function currentReportTitle() {
+    if (isUnoriented()) {
+      return orientModeSel() === 'start'
+        ? '单向定向附合导线计算成果表（无角度闭合检核）'
+        : '无定向导线计算成果表（无角度闭合检核）';
+    }
     return isClosed() ? '闭合导线计算成果表' : (isConnecting() ? '附合导线计算成果表' : '支导线计算成果表');
   }
   function syncPrintTitle() {
     if (el.printTitle) el.printTitle.textContent = currentReportTitle();
   }
-  /* 平差方法：支导线无多余观测（r=0），没有平差一说；只有闭合/附合可选 */
+  /* 平差方法：支导线无多余观测（r=0），没有平差一说；闭合/附合/无定向可选 */
   function adjMethodSel() { return (el.adjMethod && el.adjMethod.value === 'rigorous') ? 'rigorous' : 'approx'; }
 
-  /* 类型切换：换标签、换提示；环状导线（闭合/附合）禁用方位角输入（平差必须用转折角） */
+  /* 类型切换：换标签、换提示；环状/无定向导线禁用方位角输入（平差必须用转折角） */
   function syncType() {
-    var closed = isClosed(), conn = isConnecting(), loop = closed || conn;
-    if (el.a0Label) el.a0Label.innerHTML = conn
+    var closed = isClosed(), conn = isConnecting(), unori = isUnoriented(), loop = closed || conn || unori;
+    var om = orientModeSel();
+    var hideA0 = unori && om === 'none';
+    if (el.orientModeFld) el.orientModeFld.hidden = !unori;
+    if (el.a0Fld) el.a0Fld.hidden = hideA0;
+    if (el.a0) el.a0.disabled = hideA0;
+    if (el.azBox) el.azBox.hidden = hideA0;
+    if (el.endA0Fld) el.endA0Fld.hidden = unori;
+    if (el.endA0) el.endA0.disabled = unori;
+    if (el.a0Label) el.a0Label.innerHTML = (conn || (unori && om === 'start'))
       ? '起始定向边方位角 <b>α</b>（起点 → 后视已知点）'
       : (closed ? '起始边方位角 <b>α</b>（起点→第 1 点）' : '后视方位角 <b>α</b>（测站→后视点）');
-    if (el.startHint) el.startHint.textContent = loop ? '起始点坐标 · 起始边方位角' : '起始点坐标 · 后视方位角';
-    if (el.typeNote) el.typeNote.textContent = closed
-      ? '闭合导线回到起点，有角度闭合差和坐标闭合差可以检核；默认近似平差，可在下面切换为严密平差（分配算式不在规范里）。'
-      : (conn
-          ? '附合导线从已知点推算到另一个已知点，角度和坐标都有闭合差可以检核；默认近似平差，可在下面切换为严密平差（分配算式不在规范里）。'
-          : '支导线从已知点、已知方向出发逐站推算。没有闭合条件，算错了看不出来。');
+    if (el.startHint) el.startHint.textContent = hideA0
+      ? '起终点已知坐标 · 起点无已知方向（首边方位角由平差推算）'
+      : (unori ? '起始点坐标 · 起始定向边方位角 · 终点已知坐标（无终止方向）'
+        : (loop ? '起始点坐标 · 起始边方位角' : '起始点坐标 · 后视方位角'));
+    if (el.typeNote) el.typeNote.textContent = unori
+      ? (om === 'start'
+          ? '单端定向附合导线（仅起点有已知方向，r=2）：无角度闭合检核，仅检核二维坐标闭合差；地面有条件时按 GB 50026-2020 5.2.9 应增设已知方向。'
+          : '无定向导线（两端均无已知方向，r=1）：无角度闭合检核，直伸导线存在测角粗差内业盲区；仅限两井定向/受限地下通道使用。')
+      : (closed
+          ? '闭合导线回到起点，有角度闭合差和坐标闭合差可以检核；默认近似平差，可在下面切换为严密平差（分配算式不在规范里）。'
+          : (conn
+              ? '附合导线从已知点推算到另一个已知点，角度和坐标都有闭合差可以检核；默认近似平差，可在下面切换为严密平差（分配算式不在规范里）。'
+              : '支导线从已知点、已知方向出发逐站推算。没有闭合条件，算错了看不出来。'));
     if (el.adjMethodFld) el.adjMethodFld.hidden = !loop;
     if (el.openHint) el.openHint.hidden = loop;
     if (el.closedHint) el.closedHint.hidden = !closed;
     if (el.connHint) el.connHint.hidden = !conn;
-    if (el.connBox) el.connBox.hidden = !conn;
-    if (el.obsHint) el.obsHint.textContent = closed
-      ? '每行 = 该站的转折角 + 该站到下一点的边长；最后一行的边长是回到起点的边'
-      : (conn
-          ? '每行 = 该站的转折角 + 到下一个点的边长；最后一行 = 终点站的连接角（只有角，不填边长）'
-          : '第一行 = 在起算点上观测；每行「上一站设站 → 本行目标点」');
+    if (el.unorientedHint) el.unorientedHint.hidden = !unori;
+    if (el.unorientedWarn) el.unorientedWarn.hidden = !unori;
+    if (el.connBox) el.connBox.hidden = !(conn || unori);
+    if (el.obsHint) el.obsHint.textContent = unori
+      ? (om === 'start'
+          ? '每行 = 该站转折角 + 到下一点的边长（共 m 条边，不设终点连接角行）'
+          : '共 m 条边（m≥2）：第 1 行起点无定向（转折角免填，只填首边距离），第 2～m 行填中间站转折角 + 下一边距离')
+      : (closed
+          ? '每行 = 该站的转折角 + 该站到下一点的边长；最后一行的边长是回到起点的边'
+          : (conn
+              ? '每行 = 该站的转折角 + 到下一个点的边长；最后一行 = 终点站的连接角（只有角，不填边长）'
+              : '第一行 = 在起算点上观测；每行「上一站设站 → 本行目标点」'));
     if (loop) el.azMode.checked = false;
     el.azMode.disabled = loop;
     var lab = el.azMode.closest ? el.azMode.closest('.chkline') : null;
-    if (lab) lab.title = loop ? '环状导线按转折角平差，不能用方位角输入' : '';
+    if (lab) lab.title = loop ? '平差导线按转折角计算，不能用方位角输入' : '';
     if (el.azSummary) el.azSummary.textContent = closed ? '用第 1 点坐标反算起始边方位角' : '用后视点坐标反算方位角';
     if (el.bxLabel) el.bxLabel.textContent = closed ? '第 1 点 X（北）' : '后视点 X（北）';
     if (el.byLabel) el.byLabel.textContent = closed ? '第 1 点 Y（东）' : '后视点 Y（东）';
@@ -4100,12 +4697,12 @@ function computeConnectingTraverse(cfg) {
     { k: 'len', label: '导线长度上限（km）' },
     { k: 'angleUnit', label: '角度改正取位（″，0=精确）' }
   ];
-  function activeFields() { return isClosed() ? LIM_FIELDS_CLOSED : LIM_FIELDS; }
+  function activeFields() { return (isClosed() || isUnoriented()) ? LIM_FIELDS_CLOSED : LIM_FIELDS; }
 
   function normTpl() { return C.NORMS[normState.key] || null; }
 
   function tplValOf(k) {
-    if (isClosed()) {
+    if (isClosed() || isUnoriented()) {
       var lv = closedLevelData();
       if (!lv || lv[k] === undefined || lv[k] === null) return null;
       return lv[k];
@@ -4119,7 +4716,7 @@ function computeConnectingTraverse(cfg) {
   }
 
   function renderNormEditor() {
-    var closed = isClosed();
+    var closed = isClosed() || isUnoriented();
     var tpl = closed ? closedTpl() : normTpl();
     el.normNote.textContent = tpl ? (tpl.note || '') : '';
 
@@ -4216,6 +4813,8 @@ function computeConnectingTraverse(cfg) {
       var out0 = C.checkClosedLimits({
         normKey: normState.key, level: normState.closedLevel,
         overrides: normState.overrides,
+        unoriented: isUnoriented(),
+        orientMode: orientModeSel(),
         adjMethod: (res && res.adjMethod === 'rigorous') ? 'rigorous' : 'approx',
         backCalc: !!(res && res.backCalc),
         n: (res && res.angleCount) || 0,
@@ -4326,6 +4925,7 @@ function computeConnectingTraverse(cfg) {
         x0: el.x0.value, y0: el.y0.value, a0: el.a0.value,
         endX: el.endX.value, endY: el.endY.value, endA0: el.endA0.value,
         travType: el.travType.value,
+        orientMode: orientModeSel(),
         adjMethod: el.adjMethod ? el.adjMethod.value : 'approx',
         angMode: el.angMode.value,
         angleType: el.angleType.value, distType: el.distType.value, vtype: el.vtype.value,
@@ -4351,6 +4951,7 @@ function computeConnectingTraverse(cfg) {
       if (d.endY != null) el.endY.value = d.endY;
       if (d.endA0 != null) el.endA0.value = d.endA0;
       if (d.travType) el.travType.value = d.travType;
+      if (el.orientMode) el.orientMode.value = d.orientMode === 'start' ? 'start' : 'none';
       if (el.adjMethod) el.adjMethod.value = d.adjMethod === 'rigorous' ? 'rigorous' : 'approx';
       if (d.angMode) el.angMode.value = d.angMode;
       if (d.angleType) el.angleType.value = d.angleType;
@@ -4514,6 +5115,7 @@ function computeConnectingTraverse(cfg) {
     if (inp.endY != null) el.endY.value = inp.endY;
     if (inp.endA0 != null) el.endA0.value = inp.endA0;
     if (inp.travType) el.travType.value = inp.travType;
+    if (el.orientMode) el.orientMode.value = inp.orientMode === 'start' ? 'start' : 'none';
     if (el.adjMethod) el.adjMethod.value = inp.adjMethod === 'rigorous' ? 'rigorous' : 'approx';
     if (inp.angMode) el.angMode.value = inp.angMode;
     if (inp.angleType) el.angleType.value = inp.angleType;
@@ -4672,6 +5274,7 @@ function computeConnectingTraverse(cfg) {
         x0: el.x0.value, y0: el.y0.value, a0: el.a0.value,
         endX: el.endX.value, endY: el.endY.value, endA0: el.endA0.value,
         travType: el.travType.value,
+        orientMode: orientModeSel(),
         adjMethod: el.adjMethod ? el.adjMethod.value : 'approx',
         angMode: el.angMode.value,
         angleType: el.angleType.value,
@@ -4697,7 +5300,7 @@ function computeConnectingTraverse(cfg) {
     }
     var d = new Date();
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var name = (isClosed() ? '闭合导线工程-' : (isConnecting() ? '附合导线工程-' : '支导线工程-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+    var name = (isUnoriented() ? (orientModeSel() === 'start' ? '单端定向导线工程-' : '无定向导线工程-') : (isClosed() ? '闭合导线工程-' : (isConnecting() ? '附合导线工程-' : '支导线工程-'))) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
     var text = JSON.stringify(obj, null, 2);
     var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
@@ -4810,7 +5413,30 @@ function computeConnectingTraverse(cfg) {
       el.angMode.value = 'dms';
       el.angleType.value = 'left';
       el.distType.value = 'slope';
-      if (isConnecting()) {
+      if (isUnoriented()) {
+        el.vtype.value = 'zenith';
+        if (orientModeSel() === 'start') {
+          /* 单端定向斜距合成算例（3 角 3 边 · Z 形 · 天顶距口径，改平后等价 [200.02, 150, 200] m） */
+          el.x0.value = '0.000'; el.y0.value = '0.000'; el.a0.value = '180 00 00';
+          el.endX.value = '400.000'; el.endY.value = '150.000'; el.endA0.value = '';
+          seq = 4;
+          rows = [
+            { id: 'A', angle: '180 00 00', dist: '200.784', zenith: '85 00 00' },
+            { id: 'P1', angle: '270 00 00', dist: '150.257', zenith: '93 20 00' },
+            { id: 'P2', angle: '90 00 00', dist: '200.382', zenith: '86 28 00' }
+          ];
+        } else {
+          /* 无定向斜距合成算例（3 边 · 45° 旋转折线 · 天顶距口径，第 1 行起点无定向免填角） */
+          el.x0.value = '5000.000'; el.y0.value = '8000.000';
+          el.endX.value = '5200.000'; el.endY.value = '8200.000'; el.endA0.value = '';
+          seq = 4;
+          rows = [
+            { id: 'A', angle: '', dist: '141.976', zenith: '85 00 00' },
+            { id: 'P1', angle: '135 00 00', dist: '100.181', zenith: '93 20 00' },
+            { id: 'P2', angle: '270 00 00', dist: '100.105', zenith: '87 30 00' }
+          ];
+        }
+      } else if (isConnecting()) {
         /* 附合导线斜距算例（6 站 · 5 边 · 天顶距口径，总平距约 989.77 m，合成数据）：
            M(30000,40000) → N(30760,40620)，含仰视(<90°)/俯视(>90°)，末站仅连接角不填边长与竖直读数。 */
         el.vtype.value = 'zenith';
@@ -4861,7 +5487,29 @@ function computeConnectingTraverse(cfg) {
     el.angleType.value = 'left';
     el.distType.value = 'horiz';
     el.vtype.value = 'vangle';
-    if (isConnecting()) {
+    if (isUnoriented()) {
+      if (orientModeSel() === 'start') {
+        /* 单端定向平距合成算例（Z 形 3 角 3 边，fx=+0.0200 m, fy=0，r=2） */
+        el.x0.value = '0.000'; el.y0.value = '0.000'; el.a0.value = '180 00 00';
+        el.endX.value = '400.000'; el.endY.value = '150.000'; el.endA0.value = '';
+        seq = 4;
+        rows = [
+          { id: 'A', angle: '180 00 00', dist: '200.020', zenith: '' },
+          { id: 'P1', angle: '270 00 00', dist: '150.000', zenith: '' },
+          { id: 'P2', angle: '90 00 00', dist: '200.000', zenith: '' }
+        ];
+      } else {
+        /* 无定向平距合成算例（3 边 45° 旋转折线，k=0.9999，r=1，第 1 行起点无定向免填角） */
+        el.x0.value = '5000.000'; el.y0.value = '8000.000';
+        el.endX.value = '5200.000'; el.endY.value = '8200.000'; el.endA0.value = '';
+        seq = 4;
+        rows = [
+          { id: 'A', angle: '', dist: '141.4355', zenith: '' },
+          { id: 'P1', angle: '135 00 00', dist: '100.0100', zenith: '' },
+          { id: 'P2', angle: '270 00 00', dist: '100.0100', zenith: '' }
+        ];
+      }
+    } else if (isConnecting()) {
       /* 附合导线算例（10 站 · 9 边 · 总长约 3.19 km，带观测误差）：
          A(500000,300000) → C(502500,301400)，可对照设计真值看平差能力。 */
       el.x0.value = '500000.000'; el.y0.value = '300000.000'; el.a0.value = '298 04 21';
@@ -4948,7 +5596,7 @@ function computeConnectingTraverse(cfg) {
       lines.push(tsvHead.join('\t'));
       if (lastRes && lastRes.ok && lastRes.rows) {
         lastRes.rows.forEach(function (o) {
-          var cells = [o.id, C.fmtDMS(o.beta), fmtSigned(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(backTsv && o.alphaBack != null ? o.alphaBack : o.alpha), fx(rigTsv ? o.distAdj : (backTsv && o.distBack != null ? o.distBack : o.dist))];
+          var cells = [o.id, o.beta == null ? '—' : C.fmtDMS(o.beta), o.vBeta == null ? '—' : fmtSigned(o.vBeta, 1), o.betaAdj == null ? '—' : C.fmtDMS(o.betaAdj), C.fmtDMS(backTsv && o.alphaBack != null ? o.alphaBack : o.alpha), fx(rigTsv ? o.distAdj : (backTsv && o.distBack != null ? o.distBack : o.dist))];
           if (rigTsv) cells.push(o.vDist == null ? '' : fmtSigned(o.vDist * 1000, 2));
           if (slopeCol) cells.push(o.vRaw == null ? '' : String(o.vRaw));
           cells.push(fx(o.dx), fmtSigned(o.vdx, 4), fx(o.dy), fmtSigned(o.vdy, 4), fx(o.x), fx(o.y));
@@ -4961,6 +5609,9 @@ function computeConnectingTraverse(cfg) {
         checkCells.push('', '', '', '', fx(lastRes.endX), fx(lastRes.endY));
         if (slopeCol) checkCells.push('');
         lines.push(checkCells.join('\t'));
+        if (isUnoriented()) {
+          lines.push(['无角度检核警示', '当前为' + (orientModeSel() === 'start' ? '单向定向附合导线（r=2）' : '无定向导线（r=1）') + '，无角度闭合检核；直伸无定向存在测角粗差内业盲区；GB 50026-2020 5.2.9 建议有条件时用卫星定位增设已知方向'].join('\t'));
+        }
       }
       return lines.join('\r\n');
     }
@@ -5017,7 +5668,7 @@ function computeConnectingTraverse(cfg) {
     if (!lastRes) { setMsg('warn', '还没有结果可导出'); return; }
     var d = new Date();
     var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-    var name = (isClosed() ? '闭合导线结果-' : (isConnecting() ? '附合导线结果-' : '支导线结果-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
+    var name = (isUnoriented() ? (orientModeSel() === 'start' ? '单端定向导线结果-' : '无定向导线结果-') : (isClosed() ? '闭合导线结果-' : (isConnecting() ? '附合导线结果-' : '支导线结果-'))) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
       + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
     var csv = '\ufeff' + resultTSV().split('\r\n').map(function (line) {
       return line.split('\t').map(csvCell).join(',');
@@ -5141,6 +5792,14 @@ function computeConnectingTraverse(cfg) {
       normState.overrides = {};      /* 两套限差项不通用，切换时清掉自定义值 */
       syncType();
       renderNormEditor();
+      renderObs();
+      render();
+      save();
+    });
+  }
+  if (el.orientMode) {
+    el.orientMode.addEventListener('change', function () {
+      syncType();
       renderObs();
       render();
       save();
@@ -5950,11 +6609,21 @@ function computeConnectingTraverse(cfg) {
       : '';
     if (isLoop()) {
       if (!res.ok) return null;
-      out.push([(isClosed() ? '闭合导线' : '附合导线') + '计算成果表']);
+      var unoriExp = isUnoriented();
+      var omExp = orientModeSel();
+      out.push([currentReportTitle()]);
+      var startAzTxt = (unoriExp && omExp === 'none')
+        ? '起点无已知方向（首边方位角由平差推算）'
+        : ('起始边方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—'));
+      var endInfoTxt = '';
+      if (isConnecting()) {
+        endInfoTxt = '   终点 X=' + fx(num(el.endX.value)) + '   Y=' + fx(num(el.endY.value)) +
+          '   终止边方位角=' + (isFinite(C.parseAngle(el.endA0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.endA0.value, mode).deg) : '—');
+      } else if (unoriExp) {
+        endInfoTxt = '   终点 X=' + fx(num(el.endX.value)) + '   Y=' + fx(num(el.endY.value)) + '   终点无已知方向';
+      }
       out.push(['起算点 X=' + fx(num(el.x0.value)) + '   Y=' + fx(num(el.y0.value)) +
-                '   起始边方位角=' + (isFinite(a0deg) ? C.fmtDMS(a0deg) : '—') +
-                (isConnecting() ? '   终点 X=' + fx(num(el.endX.value)) + '   Y=' + fx(num(el.endY.value)) +
-                  '   终止边方位角=' + (isFinite(C.parseAngle(el.endA0.value, mode).deg) ? C.fmtDMS(C.parseAngle(el.endA0.value, mode).deg) : '—') : '') +
+                '   ' + startAzTxt + endInfoTxt +
                 '   等级=' + normState.closedLevel +
                 '   距离=平距' + slopeInfoNote]);
       out.push([(document.getElementById('basis').textContent || '').trim()]);
@@ -5966,7 +6635,7 @@ function computeConnectingTraverse(cfg) {
       if (slopeCol) hdr.push('斜距(m)');
       out.push(hdr);
       res.rows.forEach(function (o) {
-        var row = [o.id, C.fmtDMS(o.beta), C.fmtFixed(o.vBeta, 1), C.fmtDMS(o.betaAdj), C.fmtDMS(backExp && o.alphaBack != null ? o.alphaBack : o.alpha), fx(rig ? o.distAdj : (backExp && o.distBack != null ? o.distBack : o.dist))];
+        var row = [o.id, o.beta == null ? '—' : C.fmtDMS(o.beta), o.vBeta == null ? '—' : C.fmtFixed(o.vBeta, 1), o.betaAdj == null ? '—' : C.fmtDMS(o.betaAdj), C.fmtDMS(backExp && o.alphaBack != null ? o.alphaBack : o.alpha), fx(rig ? o.distAdj : (backExp && o.distBack != null ? o.distBack : o.dist))];
         if (rig) row.push(o.vDist == null ? '' : C.fmtFixed(o.vDist * 1000, 2));
         if (slopeCol) row.push(o.vRaw == null ? '' : String(o.vRaw));
         row.push(fx(o.dx), C.fmtFixed(o.vdx, 4), fx(o.dy), C.fmtFixed(o.vdy, 4), fx(o.x), fx(o.y));
@@ -5991,18 +6660,27 @@ function computeConnectingTraverse(cfg) {
       if (slopeCol) sumRow.push('');
       out.push(sumRow);
       out.push([]);
-      out.push(['角度闭合差 Wβ(″)', C.fmtFixed(res.WbetaSec, 1)]);
+      out.push(['角度闭合差 Wβ(″)', unoriExp ? '无（无角度闭合检核）' : C.fmtFixed(res.WbetaSec, 1)]);
       out.push(['全长闭合差 f(m)', fx(res.f, 4)]);
       out.push(['全长相对闭合差 K', res.f > 1e-12 ? '1/' + Math.floor(res.totalDist / res.f) : '0（严格闭合）']);
+      if (unoriExp) {
+        out.push(['无角度检核警示', '当前模式无角度闭合检核；直伸无定向存在测角粗差内业盲区；GB 50026-2020 5.2.9 建议地面有条件时改用卫星定位增设已知方向；仅限两井定向（GB/T 50308-2017 8.2.11-4）、钻孔投点（8.3.11）或地下受限通道（CJJ/T 8-2011 9.7.8-3）使用']);
+      }
       if (rig) {
-        out.push(['平差方法', '严密平差（间接平差 / 加权最小二乘；规范未规定具体算式；起算点与定向边按无误差固定基准）']);
+        out.push(['平差方法', unoriExp
+          ? ('严密平差（' + (omExp === 'start' ? '单端定向间接平差，r=2' : '无定向间接平差，r=1') + '，无角度闭合检核；起算点与已有定向边按无误差固定基准）')
+          : '严密平差（间接平差 / 加权最小二乘；规范未规定具体算式；起算点与定向边按无误差固定基准）']);
         out.push(['单位权中误差 σ0（验后）', C.fmtFixed(res.rigorous.sigma0, 3) + '（r = ' + res.rigorous.r + '，迭代 ' + res.rigorous.iter + ' 次）']);
         out.push(['先验定权', 'mβ = ' + C.fmtFixed(res.rigorous.prior.mBeta, 2) + '″；mS = (a + b·D/1000) mm，a = ' + C.fmtFixed(res.rigorous.prior.mSa, 2) + ' mm，b = ' + C.fmtFixed(res.rigorous.prior.mSb, 2) + ' ppm']);
         var wpt = rigWeakest(res.rigorous);
         if (wpt) out.push(['最弱点点位中误差 mP', C.fmtFixed(wpt.mP, 2) + ' mm（后验，点 ' + wpt.id + '）；先验 ' + C.fmtFixed(wpt.mP_prior, 2) + ' mm']);
-        out.push(['精度评定说明', '后验取 μ = σ0；先验取 μ = 1；r = ' + res.rigorous.r + ' 很小，验后方差随机波动大；起算点与定向边按无误差固定基准处理，m0 不参与']);
+        out.push(['精度评定说明', (unoriExp ? '自由度 r = ' + res.rigorous.r + ' 极小且无角度闭合检核，验后 σ0 仅供参考、精度评定须以先验 mP 为主；' : '') + '后验取 μ = σ0；先验取 μ = 1；r = ' + res.rigorous.r + ' 很小，验后方差随机波动大；起算点与定向边按无误差固定基准处理，m0 不参与']);
       } else {
-        out.push(['平差方法', '测量学通用近似平差（三本规范均未规定分配算式）' + (backExp ? '；GB 50026-2020 3.3.24 二、三级简化平差：成果表方位角、边长为平差后坐标反算值' : '')]);
+        out.push(['平差方法', unoriExp
+          ? (omExp === 'start'
+              ? '单向定向附合导线近似平差（无角度闭合检核，Bowditch 按边长比例分配二维坐标闭合差；三本规范均无专用算式）'
+              : '无定向导线近似平差（无角度闭合检核，Helmert 四参数平面相似变换/弦长比缩放，保持观测夹角不变；三本规范均无专用算式）')
+          : ('测量学通用近似平差（三本规范均未规定分配算式）' + (backExp ? '；GB 50026-2020 3.3.24 二、三级简化平差：成果表方位角、边长为平差后坐标反算值' : ''))]);
       }
       if (slopeCol) {
         if (rig) {
@@ -6054,7 +6732,7 @@ function computeConnectingTraverse(cfg) {
     if (!rows2) { setMsg('warn', '还没有结果可导出'); return; }
     var d = new Date();
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var name = (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-')) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+    var name = (isUnoriented() ? (orientModeSel() === 'start' ? '单向定向附合导线计算成果表-' : '无定向导线计算成果表-') : (isClosed() ? '闭合导线计算成果表-' : (isConnecting() ? '附合导线计算成果表-' : '支导线计算成果表-'))) + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
       '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
     try {
       /* 竖直角是度分秒文本：告诉 xlsx 写入器竖直读数列按文本写，别套数字格式（支导线下标 4，闭合/附合下标 6，严密平差多 vS 列后下标 7） */
